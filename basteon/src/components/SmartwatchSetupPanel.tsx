@@ -7,6 +7,7 @@ import styles from "./SmartwatchSetupPanel.module.css";
 
 type Action = WatchTrigger["action"];
 type LearnedSignal = WatchTrigger & { count: number };
+type WatchConnectionState = "disconnected" | "connecting" | "discovering" | "connected" | "reconnecting" | "failed";
 
 const ACTIONS: { id: Action; label: string }[] = [
   { id: "sos", label: "SOS" },
@@ -60,6 +61,8 @@ export default function SmartwatchSetupPanel({
   const [devices, setDevices] = useState<SmartwatchScanResult[]>([]);
   const [services, setServices] = useState<SmartwatchService[]>([]);
   const [connected, setConnected] = useState(false);
+  const [connectionState, setConnectionState] = useState<WatchConnectionState>("disconnected");
+  const [connectionError, setConnectionError] = useState("");
   const [connectedAddress, setConnectedAddress] = useState("");
   const [entries, setEntries] = useState<WatchDiagnosticEvent[]>([]);
   const [scanning, setScanning] = useState(false);
@@ -97,6 +100,7 @@ export default function SmartwatchSetupPanel({
   const selectedWritable = writableCharacteristics.find((item) =>
     `${item.serviceUuid}|${item.uuid}` === probeCharacteristic
   );
+  const watchReady = connected && connectionState === "connected";
 
   const refresh = useCallback(async () => {
     try {
@@ -109,6 +113,8 @@ export default function SmartwatchSetupPanel({
       setDevices(scanResults);
       setConnected(serviceState.connected);
       setConnectedAddress(serviceState.address ?? "");
+      setConnectionState(serviceState.connectionState ?? (serviceState.connected ? "connected" : "disconnected"));
+      setConnectionError(serviceState.connectionError ?? "");
       setServices(serviceState.services);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not read smartwatch diagnostics.");
@@ -209,16 +215,46 @@ export default function SmartwatchSetupPanel({
   async function connect(device: SmartwatchScanResult) {
     setError("");
     setMessage("");
+    setDeviceName(device.name || "watch");
+    setConnectedAddress(device.address);
+    setConnectionState("connecting");
+    setConnectionError("");
     try {
       await KikiTrigger.connectSmartwatch({ address: device.address });
-      setDeviceName(device.name);
-      setConnectedAddress(device.address);
-      setMessage(`Connecting to ${device.name || "your watch"}…`);
-      window.setTimeout(() => { void refresh(); }, 1_500);
+      setMessage("");
+      await refresh();
     } catch (cause) {
+      setConnectionState("failed");
       setError(cause instanceof Error ? cause.message : "Could not connect to that watch.");
     }
   }
+
+  async function reconnectSavedWatch(profile: GestureProfile) {
+    const address = profile.watchDeviceAddress;
+    if (!address) return;
+    setError("");
+    setMessage("");
+    setDeviceName(profile.watchDeviceName || profile.name || "watch");
+    setConnectedAddress(address);
+    setConnectionState("connecting");
+    setConnectionError("");
+    try {
+      await KikiTrigger.connectSmartwatch({ address });
+      await refresh();
+    } catch (cause) {
+      setConnectionState("failed");
+      setError(cause instanceof Error ? cause.message : "Could not reconnect to the saved watch.");
+    }
+  }
+
+  const connectionLabel = {
+    disconnected: "Watch not connected",
+    connecting: `Connecting to ${deviceName || "watch"}…`,
+    discovering: "Connected · loading watch controls…",
+    connected: `Connected to ${deviceName || "watch"}`,
+    reconnecting: `Reconnecting to ${deviceName || "watch"}…`,
+    failed: "Couldn't finish connecting",
+  }[connectionState];
 
   async function startLearning(action: Action) {
     if (!practice) {
@@ -456,24 +492,41 @@ export default function SmartwatchSetupPanel({
       </header>
       <div className={styles.tip}>
         <b>The side button is only for menus.</b>
-        <span>Use the watch touchscreen for music controls. “Accessory controls” may appear as the current player; this is normal and plays no audible music. Music taps use the regular accessory calibration below. This setup is for watch features such as Find Phone or Remote Camera.</span>
+        <span>Use the touchscreen for music controls. “Accessory controls” may appear as the phone’s player; it is silent. Music taps use regular accessory calibration. Watch features such as Find Phone or Remote Camera need a separate BLE data link. Being paired for calls/music is fine; Kiki saves this BLE link and reconnects automatically after setup.</span>
       </div>
       <div className={styles.connectionStatus}>
-        <span className={connected ? styles.statusConnected : ""}>{connected ? `Connected to ${deviceName || "watch"}` : "Watch not connected"}</span>
+        <span className={connectionState === "connected" ? styles.statusConnected : ""}>{connectionLabel}</span>
+        {connectionState === "connecting" && <small>Keep the watch awake and nearby. If its companion app is using BLE, close that app and retry.</small>}
+        {connectionState === "discovering" && <small>The Bluetooth link is up; waiting for the watch’s feature list.</small>}
+        {connectionState === "reconnecting" && <small>{connectionError || "Kiki is retrying automatically. Keep the watch awake and nearby."}</small>}
+        {connectionState === "failed" && <small>{connectionError || error || "Check that Bluetooth is on, the watch is awake, and its companion app is not holding the BLE connection."}</small>}
       </div>
 
       <div className={styles.actions}>
-        <button type="button" disabled={!practice || scanning} onClick={() => void scan()}><RefreshCw size={15} />{scanning ? "Looking for watches…" : connected ? "Find another watch" : "Find my watch"}</button>
+        <button type="button" disabled={!practice || scanning || connectionState === "connecting" || connectionState === "discovering"} onClick={() => void scan()}><RefreshCw size={15} />{scanning ? "Looking for watches…" : connected ? "Find another watch" : "Find my watch"}</button>
         {connected && <button type="button" onClick={() => void disconnect()}><X size={15} />Disconnect</button>}
       </div>
       {devices.length > 0 && <div className={styles.deviceList} aria-label="BLE scan results">
         {devices.map((device) => <div className={styles.deviceRow} key={device.address}>
           <span><b>{device.name || "Nearby watch"}</b><small>{device.rssi > -65 ? "Nearby" : device.rssi > -85 ? "In range" : "Weak signal"} · {device.rssi} dBm</small></span>
-          <button type="button" disabled={!practice || connected} onClick={() => void connect(device)}>{connectedAddress === device.address && connected ? "Connected" : "Connect"}</button>
+          <button type="button" disabled={!practice || connectionState === "connecting" || connectionState === "discovering" || (watchReady && connectedAddress.toUpperCase() === device.address.toUpperCase())} onClick={() => void connect(device)}>
+            {connectedAddress.toUpperCase() === device.address.toUpperCase() && ["connecting", "reconnecting"].includes(connectionState)
+              ? "Connecting…"
+              : connectedAddress.toUpperCase() === device.address.toUpperCase() && connectionState === "failed"
+                ? "Retry"
+                : connectedAddress.toUpperCase() === device.address.toUpperCase() && watchReady
+                  ? "Connected"
+                  : "Connect"}
+          </button>
         </div>)}
       </div>}
 
-      {connected && <div className={styles.learn}>
+      {connected && connectionState !== "connected" && <p className={styles.note}>
+        {connectionState === "discovering"
+          ? "The Bluetooth link is connected. Kiki is loading the watch controls; learning will be available in a moment."
+          : "Learning unlocks when the watch connection is ready."}
+      </p>}
+      {watchReady && <div className={styles.learn}>
         <h3>Choose what the watch will do</h3>
         <p>Choose an on-screen watch feature, such as Find Phone or Remote Camera. Tap Learn, then tap that same touchscreen control {pressCount} times.</p>
         <div className={styles.actions}>
@@ -497,10 +550,15 @@ export default function SmartwatchSetupPanel({
       </div>}
       {watchProfiles.map((profile) => <div className={styles.saved} key={profile.id}>
         <span><b>{profile.watchDeviceName || profile.name}</b><small>{profile.watchTriggers?.map((trigger) => trigger.action === "sos" ? "SOS" : trigger.action === "cancel" ? "Cancel" : trigger.action).join(" · ")}</small></span>
-        <button type="button" onClick={() => void onDelete(profile)}>Reset</button>
+        <div className={styles.savedActions}>
+          <button type="button" disabled={!practice || connectionState === "connecting" || connectionState === "discovering" || (watchReady && connectedAddress.toUpperCase() === profile.watchDeviceAddress?.toUpperCase())} onClick={() => void reconnectSavedWatch(profile)}>
+            {connectedAddress.toUpperCase() === profile.watchDeviceAddress?.toUpperCase() && ["connecting", "reconnecting"].includes(connectionState) ? "Connecting…" : "Reconnect"}
+          </button>
+          <button type="button" onClick={() => void onDelete(profile)}>Reset</button>
+        </div>
       </div>)}
 
-      {connected && <details className={styles.advanced}>
+      {watchReady && <details className={styles.advanced}>
         <summary>More setup options</summary>
         <div className={styles.advancedBody}>
           <label className={styles.field}>Tap pattern
@@ -542,7 +600,7 @@ export default function SmartwatchSetupPanel({
         </div>
       </details>}
 
-      {connected && <details className={styles.services}>
+      {watchReady && <details className={styles.services}>
         <summary>Technical diagnostics and manual probe</summary>
         {services.map((service) => <div className={styles.service} key={service.uuid}>
           <b>{service.uuid}</b>

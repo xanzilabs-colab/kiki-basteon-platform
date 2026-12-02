@@ -42,8 +42,17 @@ object SmartwatchDiagnostics {
     @Volatile private var gatt: BluetoothGatt? = null
     @Volatile private var connectedAddress: String? = null
     @Volatile private var gattConnected = false
+    @Volatile private var connectionState = "disconnected"
+    @Volatile private var connectionError: String? = null
     private var scanCallback: ScanCallback? = null
     private val scanTimeout = Runnable { stopScan() }
+    private val serviceDiscoveryTimeout = Runnable {
+        if (connectionState == "discovering") {
+            connectionState = "failed"
+            connectionError = "Connected to the watch, but its controls did not finish loading. Tap Connect to retry."
+            record("BLE_GATT", connectionError ?: "Service discovery timed out.", connectedAddress)
+        }
+    }
     private var receiverRegistered = false
     private var operationActive = false
     private var reconnectAddress: String? = null
@@ -52,6 +61,8 @@ object SmartwatchDiagnostics {
         val address = connectedAddress
         if (address != null && !gattConnected) {
             record("BLE_GATT", "Connection timed out.", address)
+            connectionState = "reconnecting"
+            connectionError = "The watch did not respond to the BLE connection request."
             val timedOutGatt = gatt
             gatt = null
             connectedAddress = null
@@ -110,6 +121,8 @@ object SmartwatchDiagnostics {
         gatt = null
         connectedAddress = null
         gattConnected = false
+        connectionState = "disconnected"
+        connectionError = null
         reconnectAddress = null
     }
 
@@ -196,23 +209,40 @@ object SmartwatchDiagnostics {
         autoConnect: Boolean = autoReconnect
     ): Boolean {
         if (!hasBluetoothPermission(context)) {
+            connectionState = "failed"
+            connectionError = "Bluetooth permissions are missing."
             record("BLE_GATT", "Connection unavailable: Bluetooth connect permission is missing.", address)
             return false
         }
         val adapter = bluetoothAdapter(context)
         if (adapter?.isEnabled != true) {
+            connectionState = "failed"
+            connectionError = "Turn on Bluetooth to connect to the watch."
             record("BLE_GATT", "Connection unavailable: Bluetooth is off.", address)
             return false
         }
         val device = try {
             adapter.getRemoteDevice(address)
         } catch (_: IllegalArgumentException) {
+            connectionState = "failed"
+            connectionError = "The watch Bluetooth address is invalid."
             record("BLE_GATT", "Invalid Bluetooth address.", address)
             return false
         }
         reconnectAddress = if (autoReconnect) address else null
+        if (connectedAddress.equals(address, ignoreCase = true) &&
+            gatt != null &&
+            connectionState in setOf("connecting", "discovering", "connected")
+        ) {
+            if (gattConnected) {
+                connectionState = if (gatt?.services.isNullOrEmpty()) "discovering" else "connected"
+                connectionError = null
+            }
+            return true
+        }
         gatt?.runCatching { disconnect(); close() }
         handler.removeCallbacks(connectionTimeout)
+        handler.removeCallbacks(serviceDiscoveryTimeout)
         synchronized(lock) {
             operations.clear()
             operationActive = false
@@ -221,6 +251,8 @@ object SmartwatchDiagnostics {
         gatt = null
         connectedAddress = address
         gattConnected = false
+        connectionState = "connecting"
+        connectionError = null
         record("BLE_GATT", "Connecting to ${runCatching { device.name }.getOrNull() ?: "BLE device"} ($address).", address)
         return try {
             val callback = gattCallback
@@ -233,9 +265,13 @@ object SmartwatchDiagnostics {
             handler.postDelayed(connectionTimeout, 30_000L)
             true
         } catch (error: SecurityException) {
+            connectionState = "failed"
+            connectionError = "Android denied Bluetooth access. Check Kiki's Bluetooth permissions."
             record("BLE_GATT", "Android denied the GATT connection.", address)
             false
         } catch (error: Exception) {
+            connectionState = "failed"
+            connectionError = "Could not start the watch connection (${error.javaClass.simpleName})."
             record("BLE_GATT", "GATT connection failed (${error.javaClass.simpleName}).", address)
             scheduleReconnect(address)
             false
@@ -251,6 +287,9 @@ object SmartwatchDiagnostics {
 
     fun connected(): Boolean = gattConnected && gatt != null && connectedAddress != null
     fun connectedAddress(): String? = connectedAddress.takeIf { gattConnected }
+    fun connectionAddress(): String? = connectedAddress
+    fun connectionState(): String = connectionState
+    fun connectionError(): String? = connectionError
 
     fun services(): JSONArray {
         val current = gatt ?: return JSONArray()
@@ -357,18 +396,40 @@ object SmartwatchDiagnostics {
             if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
                 handler.removeCallbacks(connectionTimeout)
                 gattConnected = true
+                connectionState = "discovering"
+                connectionError = null
                 reconnectDelayMs = 1_000L
                 connectedAddress = address
                 KikiTriggerService.instance?.watchConnectionChanged()
                 try {
-                    if (!gatt.discoverServices()) record("BLE_GATT", "Service discovery could not start.", address)
+                    if (!gatt.discoverServices()) {
+                        handler.removeCallbacks(serviceDiscoveryTimeout)
+                        connectionState = "failed"
+                        connectionError = "Connected, but Android could not start loading the watch controls."
+                        record("BLE_GATT", "Service discovery could not start.", address)
+                    } else {
+                        handler.removeCallbacks(serviceDiscoveryTimeout)
+                        handler.postDelayed(serviceDiscoveryTimeout, 15_000L)
+                    }
                 } catch (error: Exception) {
+                    handler.removeCallbacks(serviceDiscoveryTimeout)
+                    connectionState = "failed"
+                    connectionError = "Connected, but loading the watch controls failed (${error.javaClass.simpleName})."
                     record("BLE_GATT", "Service discovery failed (${error.javaClass.simpleName}).", address)
                 }
+            } else if (newState == BluetoothProfile.STATE_CONNECTING) {
+                connectionState = "connecting"
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 handler.removeCallbacks(connectionTimeout)
+                handler.removeCallbacks(serviceDiscoveryTimeout)
                 gattConnected = false
-                connectedAddress = null
+                connectionState = if (address != null && address == reconnectAddress) "reconnecting" else "disconnected"
+                connectionError = if (status == BluetoothGatt.GATT_SUCCESS) {
+                    null
+                } else {
+                    "Bluetooth disconnected (code $status). Keep the watch awake and nearby."
+                }
+                connectedAddress = address.takeIf { it == reconnectAddress }
                 KikiTriggerService.instance?.watchConnectionChanged()
                 if (status == 5 && address != null) requestBond(address)
                 synchronized(lock) {
@@ -382,11 +443,16 @@ object SmartwatchDiagnostics {
 
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
             if (this@SmartwatchDiagnostics.gatt !== gatt) return
+            handler.removeCallbacks(serviceDiscoveryTimeout)
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 if (status == 5) connectedAddress?.let(::requestBond)
+                connectionState = "failed"
+                connectionError = "Connected to the watch, but could not read its controls (code $status)."
                 record("BLE_GATT", "Service discovery failed with status $status.", connectedAddress)
                 return
             }
+            connectionState = "connected"
+            connectionError = null
             val queue = ArrayDeque<GattOperation>()
             gatt.services.forEach { service ->
                 record("BLE_GATT", "Service ${service.uuid}.", connectedAddress)

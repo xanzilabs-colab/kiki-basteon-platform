@@ -235,7 +235,9 @@ class KikiTriggerPlugin : Plugin() {
             val profile = GestureProfiles.fromJson(value)
             GestureProfiles.save(context, profile)
             val savedProfile = GestureProfiles.all(context).first { it.id == profile.id }
-            savedProfile.watchDeviceAddress?.let { SmartwatchDiagnostics.connect(context, it, autoReconnect = true) }
+            savedProfile.watchDeviceAddress?.let {
+                SmartwatchDiagnostics.connect(context, it, autoReconnect = true, autoConnect = false)
+            }
             call.resolve(JSObject().put("profile", GestureProfiles.toJson(savedProfile)))
         } catch (error: Exception) {
             call.reject(error.message ?: "Could not save the gesture profile.", error)
@@ -541,7 +543,9 @@ class KikiTriggerPlugin : Plugin() {
         call.resolve(
             JSObject()
                 .put("connected", SmartwatchDiagnostics.connected())
-                .put("address", SmartwatchDiagnostics.connectedAddress())
+                .put("address", SmartwatchDiagnostics.connectionAddress())
+                .put("connectionState", SmartwatchDiagnostics.connectionState())
+                .put("connectionError", SmartwatchDiagnostics.connectionError())
                 .put("services", SmartwatchDiagnostics.services())
         )
     }

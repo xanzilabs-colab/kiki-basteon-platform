@@ -173,7 +173,13 @@ interface KikiTriggerPlugin {
   getSmartwatchDevices(): Promise<{ devices: SmartwatchScanResult[] }>;
   connectSmartwatch(options: { address: string }): Promise<void>;
   disconnectSmartwatch(): Promise<void>;
-  getSmartwatchServices(): Promise<{ connected: boolean; address: string | null; services: SmartwatchService[] }>;
+  getSmartwatchServices(): Promise<{
+    connected: boolean;
+    address: string | null;
+    connectionState: "disconnected" | "connecting" | "discovering" | "connected" | "reconnecting" | "failed";
+    connectionError: string | null;
+    services: SmartwatchService[];
+  }>;
   getSmartwatchLog(): Promise<{ entries: WatchDiagnosticEvent[] }>;
   clearSmartwatchLog(): Promise<void>;
   probeSmartwatch(options: { serviceUuid: string; characteristicUuid: string; payloadHex: string; withResponse: boolean }): Promise<void>;
