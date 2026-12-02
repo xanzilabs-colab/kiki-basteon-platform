@@ -53,7 +53,7 @@ export interface PairedBluetoothDevice {
 }
 
 export interface TriggerEvent {
-  type: "press" | "sequence" | "raw";
+  type: "press" | "sequence" | "raw" | "watchDetected";
   atMs?: number;
   src?: "key" | "session" | "volume" | string;
   tok?: string;
@@ -98,6 +98,19 @@ export interface GestureProfile {
   verifiedAt: number | null;
   appVersion?: string | null;
   androidSdk?: number | null;
+  watchDeviceAddress?: string | null;
+  watchDeviceName?: string | null;
+  watchTriggers?: WatchTrigger[];
+  watchPressCount?: number;
+  watchWindowMs?: number;
+}
+
+export interface WatchTrigger {
+  serviceUuid: string;
+  characteristicUuid: string;
+  payloadHex: string;
+  matchMode: "exact" | "prefix" | "any-payload-on-characteristic";
+  action: "sos" | "medical" | "duress" | "cancel";
 }
 
 export interface TriggerTraceEntry {
@@ -153,6 +166,45 @@ interface KikiTriggerPlugin {
   openAppSettings(): Promise<void>;
   addListener(eventName: "event", listener: (event: TriggerEvent) => void): Promise<PluginListenerHandle>;
   addListener(eventName: "devices", listener: (event: { devices: EverydayDevice[] }) => void): Promise<PluginListenerHandle>;
+  addListener(eventName: "watchDiagnostic", listener: (event: WatchDiagnosticEvent) => void): Promise<PluginListenerHandle>;
+  startWatchDiagnostics(): Promise<{ log: WatchDiagnosticEvent[] }>;
+  stopWatchDiagnostics(): Promise<void>;
+  scanSmartwatches(): Promise<{ scanning: boolean }>;
+  getSmartwatchDevices(): Promise<{ devices: SmartwatchScanResult[] }>;
+  connectSmartwatch(options: { address: string }): Promise<void>;
+  disconnectSmartwatch(): Promise<void>;
+  getSmartwatchServices(): Promise<{ connected: boolean; address: string | null; services: SmartwatchService[] }>;
+  getSmartwatchLog(): Promise<{ entries: WatchDiagnosticEvent[] }>;
+  clearSmartwatchLog(): Promise<void>;
+  probeSmartwatch(options: { serviceUuid: string; characteristicUuid: string; payloadHex: string; withResponse: boolean }): Promise<void>;
+  verifyWatchProfile(options: { id: string }): Promise<{ profile: GestureProfile }>;
+}
+
+export interface WatchDiagnosticEvent {
+  type?: "watchDiagnostic" | "watchDetected";
+  at?: string;
+  channel?: string;
+  message?: string;
+  deviceAddress?: string | null;
+  details?: Record<string, unknown>;
+  entry?: WatchDiagnosticEvent;
+  action?: string;
+}
+
+export interface SmartwatchScanResult {
+  name: string;
+  address: string;
+  rssi: number;
+}
+
+export interface SmartwatchCharacteristic {
+  uuid: string;
+  properties: string;
+}
+
+export interface SmartwatchService {
+  uuid: string;
+  characteristics: SmartwatchCharacteristic[];
 }
 
 export const KikiTrigger = registerPlugin<KikiTriggerPlugin>("KikiTrigger");

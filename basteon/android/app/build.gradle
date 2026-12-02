@@ -27,6 +27,17 @@ def triggerAppOrigin = "${triggerScheme}://${triggerHost}${portSuffix}"
 android {
     namespace "za.co.xanzi.kiki"
     compileSdk rootProject.ext.compileSdkVersion
+    flavorDimensions "app"
+    productFlavors {
+        kiki {
+            dimension "app"
+        }
+        responder {
+            dimension "app"
+            applicationId "za.co.xanzi.basteon.responder"
+            versionNameSuffix "-responder"
+        }
+    }
     buildFeatures {
         buildConfig true
     }

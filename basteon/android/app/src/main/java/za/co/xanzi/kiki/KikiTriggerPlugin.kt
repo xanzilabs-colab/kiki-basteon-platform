@@ -27,7 +27,8 @@ import za.co.xanzi.kiki.gesture.GestureProfiles
 @CapacitorPlugin(
     name = "KikiTrigger",
     permissions = [
-        Permission(strings = [Manifest.permission.BLUETOOTH_CONNECT], alias = "bluetooth")
+        Permission(strings = [Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN], alias = "bluetooth"),
+        Permission(strings = [Manifest.permission.ACCESS_FINE_LOCATION], alias = "location")
     ]
 )
 class KikiTriggerPlugin : Plugin() {
@@ -35,6 +36,9 @@ class KikiTriggerPlugin : Plugin() {
         DeviceTracker.start(context)
         KikiTriggerService.listener = { event ->
             notifyListeners("event", JSObject(event.toString()))
+        }
+        SmartwatchDiagnostics.eventListener = { event ->
+            notifyListeners("watchDiagnostic", JSObject(event.toString()))
         }
         DeviceTracker.onChange = { event ->
             notifyListeners("devices", JSObject(event.toString()))
@@ -46,6 +50,7 @@ class KikiTriggerPlugin : Plugin() {
         KikiTriggerService.captureVerificationEnabled = false
         KikiTriggerService.captureProfileId = null
         KikiTriggerService.listener = null
+        SmartwatchDiagnostics.eventListener = null
         DeviceTracker.onChange = null
     }
 
@@ -229,7 +234,9 @@ class KikiTriggerPlugin : Plugin() {
                 ?: throw IllegalArgumentException("A gesture profile is required.")
             val profile = GestureProfiles.fromJson(value)
             GestureProfiles.save(context, profile)
-            call.resolve(JSObject().put("profile", GestureProfiles.toJson(profile)))
+            val savedProfile = GestureProfiles.all(context).first { it.id == profile.id }
+            savedProfile.watchDeviceAddress?.let { SmartwatchDiagnostics.connect(context, it, autoReconnect = true) }
+            call.resolve(JSObject().put("profile", GestureProfiles.toJson(savedProfile)))
         } catch (error: Exception) {
             call.reject(error.message ?: "Could not save the gesture profile.", error)
         }
@@ -246,8 +253,33 @@ class KikiTriggerPlugin : Plugin() {
             call.reject("Choose a gesture profile to delete.")
             return
         }
+        val removedProfile = GestureProfiles.all(context).firstOrNull { it.id == id }
         GestureProfiles.delete(context, id)
+        val removedAddress = removedProfile?.watchDeviceAddress
+        if (removedAddress != null &&
+            SmartwatchDiagnostics.connectedAddress().equals(removedAddress, ignoreCase = true) &&
+            GestureProfiles.all(context).none { it.watchDeviceAddress.equals(removedAddress, ignoreCase = true) }
+        ) {
+            SmartwatchDiagnostics.disconnect()
+        }
         call.resolve()
+    }
+
+    @PluginMethod
+    fun verifyWatchProfile(call: PluginCall) {
+        val id = call.getString("id")?.trim()
+        if (id.isNullOrBlank()) {
+            call.reject("Choose a smartwatch profile to verify.")
+            return
+        }
+        try {
+            GestureProfiles.markWatchVerified(context, id)
+            call.resolve(JSObject().put("profile", GestureProfiles.toJson(
+                GestureProfiles.all(context).first { it.id == id }
+            )))
+        } catch (error: Exception) {
+            call.reject(error.message ?: "Could not verify the smartwatch profile.", error)
+        }
     }
 
     @PluginMethod
@@ -282,6 +314,14 @@ class KikiTriggerPlugin : Plugin() {
                 GestureProfiles.fromJson(array.getJSONObject(index)).copy(verifiedAt = null)
             }
             GestureProfiles.replaceAll(context, profiles)
+            val selectedWatch = profiles.firstOrNull {
+                it.id == GestureProfiles.mode(context) && it.watchDeviceAddress != null
+            } ?: profiles.lastOrNull { it.watchDeviceAddress != null }
+            if (selectedWatch?.watchDeviceAddress != null) {
+                SmartwatchDiagnostics.connect(context, selectedWatch.watchDeviceAddress, autoReconnect = true)
+            } else if (SmartwatchDiagnostics.connected()) {
+                SmartwatchDiagnostics.disconnect()
+            }
             getProfiles(call)
         } catch (error: Exception) {
             call.reject(error.message ?: "The profile export is invalid.", error)
@@ -444,19 +484,134 @@ class KikiTriggerPlugin : Plugin() {
     }
 
     @PluginMethod
+    fun startWatchDiagnostics(call: PluginCall) {
+        if (!KikiTriggerService.practice) {
+            call.reject("Start Practice before opening smartwatch diagnostics. No real alerts can be sent in Practice.")
+            return
+        }
+        SmartwatchDiagnostics.start(context)
+        call.resolve(JSObject().put("log", SmartwatchDiagnostics.log()))
+    }
+
+    @PluginMethod
+    fun stopWatchDiagnostics(call: PluginCall) {
+        SmartwatchDiagnostics.stopScan()
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun scanSmartwatches(call: PluginCall) {
+        if (!KikiTriggerService.practice) {
+            call.reject("Start Practice before scanning for a smartwatch.")
+            return
+        }
+        val started = SmartwatchDiagnostics.scan(context)
+        if (started) call.resolve(JSObject().put("scanning", true))
+        else call.reject("Could not start the smartwatch scan. Check Bluetooth and the requested permissions.")
+    }
+
+    @PluginMethod
+    fun getSmartwatchDevices(call: PluginCall) {
+        call.resolve(JSObject().put("devices", SmartwatchDiagnostics.devices()))
+    }
+
+    @PluginMethod
+    fun connectSmartwatch(call: PluginCall) {
+        if (!KikiTriggerService.practice) {
+            call.reject("Start Practice before connecting a smartwatch for diagnostics.")
+            return
+        }
+        val address = call.getString("address")?.trim()
+        if (address.isNullOrBlank()) {
+            call.reject("Choose a smartwatch from the scan results.")
+            return
+        }
+        if (SmartwatchDiagnostics.connect(context, address, autoReconnect = true, autoConnect = false)) call.resolve()
+        else call.reject("Could not connect to that smartwatch. Check Bluetooth permissions and try again.")
+    }
+
+    @PluginMethod
+    fun disconnectSmartwatch(call: PluginCall) {
+        SmartwatchDiagnostics.disconnect()
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun getSmartwatchServices(call: PluginCall) {
+        call.resolve(
+            JSObject()
+                .put("connected", SmartwatchDiagnostics.connected())
+                .put("address", SmartwatchDiagnostics.connectedAddress())
+                .put("services", SmartwatchDiagnostics.services())
+        )
+    }
+
+    @PluginMethod
+    fun getSmartwatchLog(call: PluginCall) {
+        call.resolve(JSObject().put("entries", SmartwatchDiagnostics.log()))
+    }
+
+    @PluginMethod
+    fun clearSmartwatchLog(call: PluginCall) {
+        SmartwatchDiagnostics.clearLog()
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun probeSmartwatch(call: PluginCall) {
+        if (!KikiTriggerService.practice) {
+            call.reject("Start Practice before probing a smartwatch characteristic.")
+            return
+        }
+        val serviceUuid = call.getString("serviceUuid")?.trim().orEmpty()
+        val characteristicUuid = call.getString("characteristicUuid")?.trim().orEmpty()
+        val payloadHex = call.getString("payloadHex")?.trim().orEmpty()
+        val withResponse = call.getBoolean("withResponse", true) ?: true
+        if (serviceUuid.isBlank() || characteristicUuid.isBlank()) {
+            call.reject("Choose a writable smartwatch characteristic.")
+            return
+        }
+        if (SmartwatchDiagnostics.probe(serviceUuid, characteristicUuid, payloadHex, withResponse)) call.resolve()
+        else call.reject("The smartwatch probe could not be queued. Check the characteristic and hex payload.")
+    }
+
+    @PluginMethod
     fun requestBluetooth(call: PluginCall) {
-        if (Build.VERSION.SDK_INT < 31 || getPermissionState("bluetooth") == PermissionState.GRANTED) {
+        if (Build.VERSION.SDK_INT >= 31 && getPermissionState("bluetooth") != PermissionState.GRANTED) {
+            requestPermissionForAlias("bluetooth", call, "bluetoothPermissionResult")
+            return
+        }
+        if (Build.VERSION.SDK_INT in 23..30 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissionForAlias("location", call, "locationPermissionResult")
+            return
+        }
+        if (Build.VERSION.SDK_INT < 23 || getPermissionState("bluetooth") == PermissionState.GRANTED ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        ) {
             DeviceTracker.refresh()
             call.resolve(JSObject().put("granted", true))
             return
         }
-        requestPermissionForAlias("bluetooth", call, "bluetoothPermissionResult")
+        call.resolve(JSObject().put("granted", false))
     }
 
     @PermissionCallback
     private fun bluetoothPermissionResult(call: PluginCall) {
         DeviceTracker.refresh()
         call.resolve(JSObject().put("granted", getPermissionState("bluetooth") == PermissionState.GRANTED))
+    }
+
+    @PermissionCallback
+    private fun locationPermissionResult(call: PluginCall) {
+        DeviceTracker.refresh()
+        call.resolve(
+            JSObject().put(
+                "granted",
+                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            )
+        )
     }
 
     @PluginMethod

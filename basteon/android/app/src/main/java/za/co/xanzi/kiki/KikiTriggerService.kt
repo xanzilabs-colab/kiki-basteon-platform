@@ -54,6 +54,7 @@ import za.co.xanzi.kiki.gesture.RawInput
 import za.co.xanzi.kiki.gesture.Sequencer
 import za.co.xanzi.kiki.gesture.Src
 import za.co.xanzi.kiki.gesture.Tok
+import za.co.xanzi.kiki.gesture.WatchTrigger
 import za.co.xanzi.kiki.gesture.gapMsFor
 import za.co.xanzi.kiki.gesture.matchGesture
 import za.co.xanzi.kiki.gesture.settleMsFor
@@ -210,6 +211,8 @@ class KikiTriggerService : Service() {
     private var lastOrigin = "key"
     private var practiceExpiresAt = 0L
     private var volumeReceiverRegistered = false
+    private val smartwatchPresses = mutableMapOf<String, ArrayDeque<Long>>()
+    private val smartwatchLastSignalAt = mutableMapOf<String, Long>()
     private val countdownExpired = Runnable {
         pendingCountdown = false
         log("countdown window elapsed locally")
@@ -362,6 +365,7 @@ class KikiTriggerService : Service() {
         running = true
         instance = this
         DeviceTracker.start(this)
+        SmartwatchDiagnostics.start(this)
         main.removeCallbacks(heartbeat)
         main.postDelayed(heartbeat, HEARTBEAT_MS)
         if (!practice) sendHealthSync()
@@ -387,6 +391,9 @@ class KikiTriggerService : Service() {
             mediaSession.isActive = false
             mediaSession.release()
         }
+        SmartwatchDiagnostics.stop()
+        smartwatchPresses.clear()
+        smartwatchLastSignalAt.clear()
         if (volumeReceiverRegistered) {
             unregisterReceiver(volumeReceiver)
             volumeReceiverRegistered = false
@@ -421,6 +428,16 @@ class KikiTriggerService : Service() {
                     null
                 }
                 log("media button $action $keyCode repeat=${event.repeatCount}${heldMs?.let { " held=${it}ms" } ?: ""}")
+                SmartwatchDiagnostics.record(
+                    "CLASSIC_AVRCP",
+                    "$action $keyCode repeat=${event.repeatCount}${heldMs?.let { " held=${it}ms" } ?: ""}.",
+                    details = JSONObject()
+                        .put("keyCode", keyCode)
+                        .put("action", action)
+                        .put("repeat", event.repeatCount)
+                        .put("heldMs", heldMs ?: JSONObject.NULL)
+                        .put("inputDevice", runCatching { event.device?.name }.getOrNull() ?: JSONObject.NULL)
+                )
                 if (isTriggerKey(event.keyCode)) {
                     val inputDevice = runCatching { event.device }.getOrNull()
                     emitRawEvent(
@@ -467,8 +484,102 @@ class KikiTriggerService : Service() {
         KeyEvent.KEYCODE_MEDIA_NEXT,
         KeyEvent.KEYCODE_MEDIA_PREVIOUS,
         KeyEvent.KEYCODE_VOLUME_UP,
-        KeyEvent.KEYCODE_VOLUME_DOWN
+        KeyEvent.KEYCODE_VOLUME_DOWN,
+        KeyEvent.KEYCODE_CAMERA,
+        KeyEvent.KEYCODE_VOICE_ASSIST,
+        KeyEvent.KEYCODE_CALL,
+        KeyEvent.KEYCODE_ENDCALL,
+        KeyEvent.KEYCODE_ENTER
     )
+
+    fun onSmartwatchNotification(address: String, serviceUuid: String, characteristicUuid: String, payloadHex: String) {
+        main.post {
+            if (!running && !practice) return@post
+            val normalizedPayload = payloadHex.replace(" ", "").uppercase(Locale.ROOT)
+            val now = SystemClock.elapsedRealtime()
+            val profiles = GestureProfiles.all(this).filter {
+                it.kind == "watch" && it.watchDeviceAddress.equals(address, ignoreCase = true)
+            }
+            val matches = profiles.flatMap { profile ->
+                profile.watchTriggers.filter { trigger ->
+                    trigger.serviceUuid.equals(serviceUuid, ignoreCase = true) &&
+                        trigger.characteristicUuid.equals(characteristicUuid, ignoreCase = true) &&
+                        when (trigger.matchMode) {
+                            "any-payload-on-characteristic" -> normalizedPayload.isNotEmpty()
+                            "prefix" -> normalizedPayload.startsWith(trigger.payloadHex.filterNot(Char::isWhitespace).uppercase(Locale.ROOT))
+                            else -> normalizedPayload == trigger.payloadHex.filterNot(Char::isWhitespace).uppercase(Locale.ROOT)
+                        }
+                }.map { profile to it }
+            }
+            if (matches.isEmpty()) return@post
+            matches.forEach { (profile, trigger) ->
+                val key = "${profile.id}:${trigger.action}"
+                val lastAt = smartwatchLastSignalAt[key]
+                if (lastAt != null && now - lastAt < 300L) {
+                    SmartwatchDiagnostics.record("BLE_TRIGGER", "Debounced repeated notification for ${trigger.action}.", address)
+                    return@forEach
+                }
+                smartwatchLastSignalAt[key] = now
+                val presses = smartwatchPresses.getOrPut(key) { ArrayDeque() }
+                presses.addLast(now)
+                while (presses.isNotEmpty() && now - presses.first() > profile.watchWindowMs) presses.removeFirst()
+                SmartwatchDiagnostics.record(
+                    "BLE_TRIGGER",
+                    "Matched ${trigger.matchMode} characteristic for ${trigger.action}: ${presses.size}/${profile.watchPressCount} signal(s) in ${profile.watchWindowMs} ms.",
+                    address
+                )
+                vibrate(longArrayOf(0, 45))
+                if (presses.size < profile.watchPressCount) return@forEach
+                presses.clear()
+                if (practice) {
+                    GestureProfiles.recordWatchPracticeAction(this, profile.id, trigger.action)
+                    SmartwatchDiagnostics.record("BLE_TRIGGER", "Practice pattern complete for ${trigger.action}; no alert was sent.", address)
+                    listener?.invoke(
+                        JSONObject()
+                            .put("type", "watchDetected")
+                            .put("action", trigger.action)
+                            .put("deviceAddress", address)
+                            .put("details", "Practice pattern complete; no alert sent")
+                    )
+                    watchConnectionChanged()
+                    return@forEach
+                }
+                val verified = profile.verifiedAt?.let {
+                    it <= System.currentTimeMillis() &&
+                        System.currentTimeMillis() - it <= 90L * 24 * 60 * 60 * 1000 &&
+                        profile.androidSdk == Build.VERSION.SDK_INT &&
+                        profile.appVersion == runCatching {
+                            packageManager.getPackageInfo(packageName, 0).versionName
+                        }.getOrNull()
+                } == true && profile.watchTriggers.map(WatchTrigger::action).toSet().containsAll(listOf("sos", "cancel"))
+                if (!verified || !Store.prefs(this).getBoolean("wantArmed", false)) {
+                    SmartwatchDiagnostics.record("BLE_TRIGGER", "Pattern blocked: smartwatch signal is unverified or trigger is not armed.", address)
+                    return@forEach
+                }
+                val testMode = Store.prefs(this).getBoolean("test", true)
+                when (trigger.action) {
+                    "cancel" -> cancelTrigger()
+                    "medical" -> fire("medical", false, testMode, "watch_ble", profile.id, "watch_ble")
+                    "duress" -> fire("sos", true, testMode, "watch_ble", profile.id, "watch_ble")
+                    "sos" -> fire("sos", false, testMode, "watch_ble", profile.id, "watch_ble")
+                }
+            }
+        }
+    }
+
+    fun watchConnectionChanged() {
+        main.post {
+            if (!running) return@post
+            val prefs = Store.prefs(this)
+            showArmedNotification(
+                when {
+                    practice -> "Practice mode is on. No real alerts will be sent."
+                    prefs.getBoolean("test", true) -> "TEST ONLY. Button presses are recorded; no alert or countdown is sent."
+                    else -> "Live alerts are enabled. A recognized gesture sends an alert and starts its countdown."
+                }
+            )
+        }
+    }
 
     private fun startSilentMediaSessionOutput() {
         val sampleRate = 8_000
@@ -518,6 +629,16 @@ class KikiTriggerService : Service() {
     private fun onInput(input: RawInput, rawAlreadyEmitted: Boolean = false) {
         main.post {
             if (!running && !practice) return@post
+            SmartwatchDiagnostics.record(
+                if (input.src == Src.SESSION) "CLASSIC_AVRCP" else "CLASSIC_KEY",
+                "Input source=${input.src.name} key=${if (input.keyCode >= 0) KeyEvent.keyCodeToString(input.keyCode) else "none"} token=${input.tok.code}.",
+                details = JSONObject()
+                    .put("source", input.src.name)
+                    .put("keyCode", if (input.keyCode >= 0) KeyEvent.keyCodeToString(input.keyCode) else JSONObject.NULL)
+                    .put("token", input.tok.code.toString())
+                    .put("repeat", input.repeat)
+                    .put("heldMs", input.heldMs ?: JSONObject.NULL)
+            )
             if (!rawAlreadyEmitted) {
                 emitRawEvent(input.atMs, input.src, input.tok, input.keyCode, null, input.repeat, input.heldMs, null)
             }
@@ -670,7 +791,7 @@ class KikiTriggerService : Service() {
         }
     }
 
-    private fun fire(type: String, duress: Boolean, testMode: Boolean, pattern: String, profileId: String?) {
+    private fun fire(type: String, duress: Boolean, testMode: Boolean, pattern: String, profileId: String?, source: String = "bt_media") {
         vibrate(if (duress) longArrayOf(0, 350, 180, 350) else longArrayOf(0, 80, 100, 80))
         val location = lastKnownLocation()
         Thread({
@@ -685,7 +806,7 @@ class KikiTriggerService : Service() {
                 .put("type", type)
                 .put("duress", duress)
                 .put("test", testMode)
-                .put("src", "bt_media")
+                .put("src", source)
                 .put("pattern", pattern.take(20))
                 .put("profile", profileId?.take(12))
                 .put("sig_verified", profileId != null)
@@ -869,7 +990,9 @@ class KikiTriggerService : Service() {
 
     private fun updateForeground(notification: Notification) {
         if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            val serviceTypes = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or
+                if (SmartwatchDiagnostics.connected()) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
+            startForeground(NOTIFICATION_ID, notification, serviceTypes)
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }

@@ -94,6 +94,14 @@ class Sequencer(private val gapMs: Long = 650L) {
 
 data class GestureSample(val prompted: Int, val signature: String, val presses: Int, val gapsMs: List<Long>)
 
+data class WatchTrigger(
+    val serviceUuid: String,
+    val characteristicUuid: String,
+    val payloadHex: String,
+    val matchMode: String,
+    val action: String
+)
+
 data class Profile(
     val id: String,
     val name: String,
@@ -105,7 +113,12 @@ data class Profile(
     val verifiedAt: Long?,
     val library: List<GestureSample> = emptyList(),
     val appVersion: String? = null,
-    val androidSdk: Int? = null
+    val androidSdk: Int? = null,
+    val watchDeviceAddress: String? = null,
+    val watchDeviceName: String? = null,
+    val watchTriggers: List<WatchTrigger> = emptyList(),
+    val watchPressCount: Int = 3,
+    val watchWindowMs: Long = 2_000L
 )
 
 sealed class MatchResult {

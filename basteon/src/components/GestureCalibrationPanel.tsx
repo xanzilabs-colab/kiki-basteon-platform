@@ -15,6 +15,7 @@ import {
   type Sample,
 } from "@/lib/triggerGestures/analyze";
 import { resolveGestureProfileName } from "@/lib/triggerGestures/profileSetup";
+import SmartwatchSetupPanel from "@/components/SmartwatchSetupPanel";
 
 const ACTIONS: { id: Action; label: string }[] = [
   { id: "sos", label: "SOS" },
@@ -616,6 +617,20 @@ export default function GestureCalibrationPanel({
     await beginCapture("verify");
   }
 
+  async function saveSmartwatchProfile(profile: GestureProfile) {
+    const { profile: saved } = await KikiTrigger.saveProfile({ profile });
+    const next = [...profiles.filter((item) => item.id !== saved.id), saved];
+    setProfiles(next);
+    await syncProfiles(next);
+  }
+
+  async function verifySmartwatchProfile(savedId: string) {
+    const { profile } = await KikiTrigger.verifyWatchProfile({ id: savedId });
+    const next = [...profiles.filter((item) => item.id !== profile.id), profile];
+    setProfiles(next);
+    await syncProfiles(next);
+  }
+
   async function deleteSavedProfile(profile: GestureProfile) {
     if (busy) return;
     const approved = await confirm(
@@ -763,6 +778,14 @@ export default function GestureCalibrationPanel({
       }}>
         <span>Accessory and profile settings</span><ChevronDown size={18} />
       </button>
+      <SmartwatchSetupPanel
+        practice={practice}
+        status={status}
+        profiles={profiles}
+        onSave={saveSmartwatchProfile}
+        onVerify={verifySmartwatchProfile}
+        onDelete={deleteSavedProfile}
+      />
       {practice && accessories.length === 0 && <p className={`${styles.message} ${styles.messageWarning}`}><AlertCircle size={17} />Connect your accessory, then refresh the accessory list in settings.</p>}
 
       {(step === "preflight" || step === "warmup") && <section className={styles.card} aria-labelledby="trigger-connect-title">

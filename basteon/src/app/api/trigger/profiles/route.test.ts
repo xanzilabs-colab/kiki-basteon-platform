@@ -20,6 +20,23 @@ const profile = {
   appVersion: "1.1",
   androidSdk: 35,
 };
+const smartwatchProfile = {
+  ...profile,
+  id: "watch-profile-1",
+  name: "Y9D",
+  kind: "watch",
+  watchDeviceAddress: "41:42:0A:AF:BC:CD",
+  watchDeviceName: "Smartwatch",
+  watchTriggers: [{
+    serviceUuid: "0000180d-0000-1000-8000-00805f9b34fb",
+    characteristicUuid: "00002a37-0000-1000-8000-00805f9b34fb",
+    payloadHex: "01 02",
+    matchMode: "exact",
+    action: "sos",
+  }],
+  watchPressCount: 3,
+  watchWindowMs: 2_000,
+};
 
 describe("trigger profile backup routes", () => {
   beforeEach(() => {
@@ -66,6 +83,32 @@ describe("trigger profile backup routes", () => {
       mapping: profile.mapping,
     })]);
     expect(JSON.stringify(saved?.payload)).not.toContain("ktk_");
+  });
+
+  it("backs up smartwatch identity, learned signals, and confirmation pattern", async () => {
+    const db = fakeSupabase((call) => {
+      if (call.table === "trigger_tokens") return { data: { id: "token-id" } };
+      return {};
+    });
+    mocks.admin.mockReturnValue(db.client);
+    const response = await PUT(new Request("http://localhost/api/trigger/profiles", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ profiles: [smartwatchProfile] }),
+    }));
+    const saved = db.calls.find((call) => call.table === "trigger_profiles");
+
+    expect(response.status).toBe(200);
+    expect(saved?.payload).toEqual([expect.objectContaining({
+      local_id: smartwatchProfile.id,
+      watch_config: {
+        deviceAddress: smartwatchProfile.watchDeviceAddress,
+        deviceName: smartwatchProfile.watchDeviceName,
+        triggers: smartwatchProfile.watchTriggers,
+        pressCount: 3,
+        windowMs: 2_000,
+      },
+    })]);
   });
 
   it("does not delete other device profiles when syncing a new or edited profile", async () => {
@@ -131,6 +174,46 @@ describe("trigger profile backup routes", () => {
         profiles: [{ ...profile, gapMs: 100, mapping: { TTT: "sos", PPPP: "sos" } }],
       }),
     }));
+    expect(invalid.status).toBe(400);
+    expect(db.calls).toHaveLength(0);
+  });
+
+  it("rejects empty exact or prefix smartwatch payloads", async () => {
+    const db = fakeSupabase(() => ({ data: { id: "token-id" } }));
+    mocks.admin.mockReturnValue(db.client);
+    const invalid = await PUT(new Request("http://localhost/api/trigger/profiles", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        profiles: [{
+          ...smartwatchProfile,
+          watchTriggers: [{ ...smartwatchProfile.watchTriggers[0], payloadHex: "", matchMode: "prefix" }],
+        }],
+      }),
+    }));
+
+    expect(invalid.status).toBe(400);
+    expect(db.calls).toHaveLength(0);
+  });
+
+  it("rejects overlapping smartwatch exact and prefix triggers", async () => {
+    const db = fakeSupabase(() => ({ data: { id: "token-id" } }));
+    mocks.admin.mockReturnValue(db.client);
+    const [sosTrigger] = smartwatchProfile.watchTriggers;
+    const invalid = await PUT(new Request("http://localhost/api/trigger/profiles", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        profiles: [{
+          ...smartwatchProfile,
+          watchTriggers: [
+            sosTrigger,
+            { ...sosTrigger, payloadHex: "01", matchMode: "prefix", action: "cancel" },
+          ],
+        }],
+      }),
+    }));
+
     expect(invalid.status).toBe(400);
     expect(db.calls).toHaveLength(0);
   });
