@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Bluetooth, Check, Clipboard, Download, Radio, RefreshCw, Watch, X } from "lucide-react";
+import { Check, Clipboard, Download, Radio, RefreshCw, Watch, X } from "lucide-react";
 import { KikiTrigger, type GestureProfile, type SmartwatchService, type SmartwatchScanResult, type WatchDiagnosticEvent, type WatchTrigger } from "@/lib/kikiTrigger";
 import styles from "./SmartwatchSetupPanel.module.css";
 
@@ -194,7 +194,7 @@ export default function SmartwatchSetupPanel({
       const permission = await KikiTrigger.requestBluetooth();
       if (!permission.granted) throw new Error("Bluetooth permission is needed to scan. Enable it in Android app settings and try again.");
       await KikiTrigger.scanSmartwatches();
-      setMessage("Scanning for BLE watches for 15 seconds. Keep the watch awake and HryFine disconnected.");
+      setMessage("Looking for nearby watches. Keep your watch awake and close its companion app for now.");
       if (scanTimer.current !== null) window.clearTimeout(scanTimer.current);
       scanTimer.current = window.setTimeout(() => {
         scanTimer.current = null;
@@ -213,7 +213,7 @@ export default function SmartwatchSetupPanel({
       await KikiTrigger.connectSmartwatch({ address: device.address });
       setDeviceName(device.name);
       setConnectedAddress(device.address);
-      setMessage(`Connecting to ${device.name}. Service discovery can take a few seconds.`);
+      setMessage(`Connecting to ${device.name || "your watch"}…`);
       window.setTimeout(() => { void refresh(); }, 1_500);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not connect to that watch.");
@@ -230,7 +230,7 @@ export default function SmartwatchSetupPanel({
       return;
     }
     setError("");
-    setMessage(`Now tap the watch feature for ${ACTIONS.find((item) => item.id === action)?.label} repeatedly for 10 seconds.`);
+    setMessage(`Tap the same watch-screen control for ${ACTIONS.find((item) => item.id === action)?.label} ${pressCount} times now.`);
     learnEvents.current = [];
     learnActionRef.current = action;
     setLearnAction(action);
@@ -255,11 +255,11 @@ export default function SmartwatchSetupPanel({
       const actionToSave = learnAction;
       setLearnAction(null);
       if (!best || !actionToSave) {
-        setMessage("No BLE notification was captured. Try another watch screen or check the log for other channels.");
+        setMessage("We didn't catch that yet. Try again and tap the watch feature while it listens.");
         return;
       }
       if (best.count < pressCount) {
-        setError(`Captured this BLE value ${best.count} time(s), fewer than the configured ${pressCount}. Repeat the watch action ${pressCount} times, then learn it again.`);
+        setError(`We caught ${best.count} tap(s). Try again and tap the same on-screen control ${pressCount} times.`);
         return;
       }
       setLearned((previous) => ({
@@ -267,7 +267,7 @@ export default function SmartwatchSetupPanel({
         [actionToSave]: { ...best, action: actionToSave, matchMode: "exact" },
       }));
       setTestedActions([]);
-      setMessage(`Learned ${ACTIONS.find((item) => item.id === actionToSave)?.label}: repeated ${best.count} times on characteristic ${best.characteristicUuid}.`);
+      setMessage(`${ACTIONS.find((item) => item.id === actionToSave)?.label} action learned.`);
     }, 10_000);
   }
 
@@ -320,7 +320,7 @@ export default function SmartwatchSetupPanel({
         watchWindowMs: windowMs,
       });
       setTestedActions([]);
-      setMessage("Saved on this phone. Run both SOS and Cancel checks in Practice before live alerts can use this profile.");
+      setMessage("Watch saved. Test SOS and Cancel below to finish setup.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not save the smartwatch profile.");
     } finally {
@@ -337,12 +337,12 @@ export default function SmartwatchSetupPanel({
     testingActionRef.current = action;
     setTestingAction(action);
     setError("");
-    setMessage(`Now trigger ${ACTIONS.find((item) => item.id === action)?.label} ${pressCount} times within ${windowMs / 1000}s. Practice cannot send an alert.`);
+    setMessage(`Now tap the watch control for ${ACTIONS.find((item) => item.id === action)?.label} ${pressCount} times. Practice won't send an alert.`);
     verifyTimer.current = window.setTimeout(() => {
       verifyTimer.current = null;
       testingActionRef.current = null;
       setTestingAction(null);
-      setError(`No complete ${action} pattern arrived. Try again while the watch is connected.`);
+      setError(`No ${action} taps detected. Try again and use the watch's touchscreen.`);
     }, 10_000);
   }
 
@@ -352,7 +352,7 @@ export default function SmartwatchSetupPanel({
     setBusy(true);
     try {
       await onVerify(profileId);
-      setMessage("Smartwatch SOS and Cancel patterns verified on this phone.");
+      setMessage("Watch setup complete. SOS and Cancel were tested safely.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The watch checks passed, but verification could not be saved.");
     } finally {
@@ -452,91 +452,98 @@ export default function SmartwatchSetupPanel({
     <section className={styles.panel} aria-labelledby="smartwatch-heading">
       <header className={styles.header}>
         <div className={styles.icon}><Watch size={19} /></div>
-        <div><h2 id="smartwatch-heading">Smartwatch setup & diagnostics</h2><p>Classic button signals and BLE watch features, observed separately.</p></div>
+        <div><h2 id="smartwatch-heading">Set up your smartwatch</h2><p>Connect your watch, choose its touchscreen controls, and test them safely.</p></div>
       </header>
-      <div className={styles.channelGrid}>
-        <div className={styles.channel}>
-          <div><Bluetooth size={16} /><b>Classic · music / voice / calls</b></div>
-          <span>{practice ? "Listening in Practice" : "Start Practice to listen"}</span>
-          <small>Media keys, headset/SCO, assistant and ACL events are recorded when Android delivers them. Use the existing gesture calibration for media keys; Android may not expose their source MAC. Calls are not intercepted, and HFP/SCO events are diagnostic only.</small>
-        </div>
-        <div className={styles.channel}>
-          <div><Radio size={16} /><b>BLE · Find Phone / Camera</b></div>
-          <span>{connected ? `Connected · ${connectedAddress}` : "Not connected"}</span>
-          <small>Scanning and GATT learning require Bluetooth permissions. Keep HryFine disconnected while scanning.</small>
-        </div>
+      <div className={styles.tip}>
+        <b>The side button is only for menus.</b>
+        <span>Use the watch touchscreen for music controls. “Accessory controls” may appear as the current player; this is normal and plays no audible music. Music taps use the regular accessory calibration below. This setup is for watch features such as Find Phone or Remote Camera.</span>
+      </div>
+      <div className={styles.connectionStatus}>
+        <span className={connected ? styles.statusConnected : ""}>{connected ? `Connected to ${deviceName || "watch"}` : "Watch not connected"}</span>
       </div>
 
       <div className={styles.actions}>
-        <button type="button" disabled={!practice || scanning} onClick={() => void scan()}><RefreshCw size={15} />{scanning ? "Scanning…" : "Scan for BLE watches"}</button>
+        <button type="button" disabled={!practice || scanning} onClick={() => void scan()}><RefreshCw size={15} />{scanning ? "Looking for watches…" : connected ? "Find another watch" : "Find my watch"}</button>
         {connected && <button type="button" onClick={() => void disconnect()}><X size={15} />Disconnect</button>}
-        <button type="button" onClick={() => void requestBackgroundConnection()}>Allow background connection</button>
       </div>
-      <p className={styles.note}>For auto-reconnect while the app is closed, allow unrestricted battery use. You can also use Android app settings to restore Bluetooth permissions if scanning is denied.</p>
-      <button type="button" onClick={() => void openBluetoothSettings()}>Open Bluetooth settings</button>
-      <button type="button" onClick={() => void openAppSettings()}>Open Android app settings</button>
       {devices.length > 0 && <div className={styles.deviceList} aria-label="BLE scan results">
         {devices.map((device) => <div className={styles.deviceRow} key={device.address}>
-          <span><b>{device.name}</b><small>{device.address} · RSSI {device.rssi} dBm</small></span>
+          <span><b>{device.name || "Nearby watch"}</b><small>{device.rssi > -65 ? "Nearby" : device.rssi > -85 ? "In range" : "Weak signal"} · {device.rssi} dBm</small></span>
           <button type="button" disabled={!practice || connected} onClick={() => void connect(device)}>{connectedAddress === device.address && connected ? "Connected" : "Connect"}</button>
         </div>)}
       </div>}
 
       {connected && <div className={styles.learn}>
-        <h3>Learn watch actions</h3>
-        <p>For each action, tap the corresponding watch feature at least {pressCount} times within {windowMs / 1000}s. Only captured, repeatable notifications are offered as a mapping.</p>
-        <label className={styles.field}>Trigger pattern
-          <span className={styles.pattern}>
-            <select value={pressCount} onChange={(event) => setPressCount(Number(event.target.value))}>
-              {[1, 2, 3, 4, 5, 6].map((count) => <option key={count} value={count}>{count} signals</option>)}
-            </select>
-            <select value={windowMs} onChange={(event) => setWindowMs(Number(event.target.value))}>
-              {[1000, 1500, 2000, 3000, 5000, 10000].map((duration) => <option key={duration} value={duration}>{duration / 1000}s window</option>)}
-            </select>
-          </span>
-        </label>
+        <h3>Choose what the watch will do</h3>
+        <p>Choose an on-screen watch feature, such as Find Phone or Remote Camera. Tap Learn, then tap that same touchscreen control {pressCount} times.</p>
         <div className={styles.actions}>
-          {ACTIONS.map(({ id: action, label }) => <button key={action} type="button" disabled={!practice || learning} onClick={() => void startLearning(action)}>
-            {learned[action] ? <Check size={15} /> : <Radio size={15} />}{learning && learnAction === action ? "Listening 10s…" : learned[action] ? `${label} learned (${learned[action]?.count})` : `Learn ${label}`}
+          {ACTIONS.filter(({ id: action }) => action === "sos" || action === "cancel").map(({ id: action, label }) => <button key={action} type="button" disabled={!practice || learning} onClick={() => void startLearning(action)}>
+            {learned[action] ? <Check size={15} /> : <Radio size={15} />}{learning && learnAction === action ? "Listening…" : learned[action] ? `${label} learned` : `Learn ${label}`}
           </button>)}
         </div>
-        {Object.values(learned).map((signal) => signal && <div className={styles.learnedRow} key={signal.action}>
-          <p className={styles.learned}>{ACTIONS.find(({ id }) => id === signal.action)?.label}: {signal.serviceUuid} / {signal.characteristicUuid} · {signal.payloadHex || "(any payload)"}</p>
-          <label className={styles.field}>Match mode
-            <select value={signal.matchMode} onChange={(event) => {
-              const matchMode = event.target.value as WatchTrigger["matchMode"];
-              setLearned((previous) => ({
-                ...previous,
-                [signal.action]: { ...signal, matchMode },
-              }));
-            }}>
-              <option value="exact">Exact payload</option>
-              <option value="prefix">Payload prefix</option>
-              <option value="any-payload-on-characteristic">Any payload on this characteristic</option>
-            </select>
-          </label>
-        </div>)}
         <button className={styles.save} type="button" disabled={!practice || busy || Object.keys(learned).length === 0} onClick={() => void saveProfile()}>{busy ? "Saving…" : "Save smartwatch profile"}</button>
         {profileId && learned.sos && learned.cancel && <div className={styles.verify}>
-          <h3>Safety check · Practice only</h3>
-          <p>Verify each pattern before this profile can enable live alerts. No alert is sent in Practice.</p>
+          <h3>Test your watch</h3>
+          <p>Complete both tests in Practice. No alert will be sent.</p>
           <div className={styles.actions}>
             {(["sos", "cancel"] as const).map((action) => <button key={action} type="button" disabled={!practice || busy || learning} onClick={() => startVerification(action)}>
               {testedActions.includes(action) ? <Check size={15} /> : <Radio size={15} />}
-              {testingAction === action ? "Waiting 10s…" : testedActions.includes(action) ? `${action} passed` : `Test ${action}`}
+              {testingAction === action ? "Listening…" : testedActions.includes(action) ? `${action === "sos" ? "SOS" : "Cancel"} tested` : `Test ${action === "sos" ? "SOS" : "Cancel"}`}
             </button>)}
           </div>
           {testedActions.includes("sos") && testedActions.includes("cancel") &&
-            <button className={styles.save} type="button" disabled={busy} onClick={() => void finalizeWatchVerification()}>{busy ? "Verifying…" : "Save safety verification"}</button>}
+            <button className={styles.save} type="button" disabled={busy} onClick={() => void finalizeWatchVerification()}>{busy ? "Saving…" : "Finish setup"}</button>}
         </div>}
       </div>}
       {watchProfiles.map((profile) => <div className={styles.saved} key={profile.id}>
-        <span><b>{profile.watchDeviceName || profile.name}</b><small>{profile.watchDeviceAddress} · {profile.watchTriggers?.map((trigger) => trigger.action).join(", ")}</small></span>
+        <span><b>{profile.watchDeviceName || profile.name}</b><small>{profile.watchTriggers?.map((trigger) => trigger.action === "sos" ? "SOS" : trigger.action === "cancel" ? "Cancel" : trigger.action).join(" · ")}</small></span>
         <button type="button" onClick={() => void onDelete(profile)}>Reset</button>
       </div>)}
 
+      {connected && <details className={styles.advanced}>
+        <summary>More setup options</summary>
+        <div className={styles.advancedBody}>
+          <label className={styles.field}>Tap pattern
+            <span className={styles.pattern}>
+              <select value={pressCount} onChange={(event) => setPressCount(Number(event.target.value))}>
+                {[1, 2, 3, 4, 5, 6].map((count) => <option key={count} value={count}>{count} taps</option>)}
+              </select>
+              <select value={windowMs} onChange={(event) => setWindowMs(Number(event.target.value))}>
+                {[1000, 1500, 2000, 3000, 5000, 10000].map((duration) => <option key={duration} value={duration}>{duration / 1000}s window</option>)}
+              </select>
+            </span>
+          </label>
+          {Object.values(learned).map((signal) => signal && <div className={styles.learnedRow} key={signal.action}>
+            <p className={styles.learned}>{ACTIONS.find(({ id }) => id === signal.action)?.label}: {signal.serviceUuid} / {signal.characteristicUuid} · {signal.payloadHex || "(any payload)"}</p>
+            <label className={styles.field}>Match mode
+              <select value={signal.matchMode} onChange={(event) => {
+                const matchMode = event.target.value as WatchTrigger["matchMode"];
+                setLearned((previous) => ({
+                  ...previous,
+                  [signal.action]: { ...signal, matchMode },
+                }));
+              }}>
+                <option value="exact">Exact payload</option>
+                <option value="prefix">Payload prefix</option>
+                <option value="any-payload-on-characteristic">Any payload on this characteristic</option>
+              </select>
+            </label>
+          </div>)}
+          <div className={styles.actions}>
+            {ACTIONS.filter(({ id: action }) => action === "medical" || action === "duress").map(({ id: action, label }) =>
+              <button key={action} type="button" disabled={!practice || learning} onClick={() => void startLearning(action)}>
+                {learned[action] ? <Check size={15} /> : <Radio size={15} />}{learning && learnAction === action ? "Listening…" : `Set up ${label}`}
+              </button>
+            )}
+            <button type="button" onClick={() => void requestBackgroundConnection()}>Allow background connection</button>
+            <button type="button" onClick={() => void openBluetoothSettings()}>Bluetooth settings</button>
+            <button type="button" onClick={() => void openAppSettings()}>App permissions</button>
+          </div>
+        </div>
+      </details>}
+
       {connected && <details className={styles.services}>
-        <summary>Discovered GATT services and characteristics ({services.length})</summary>
+        <summary>Technical diagnostics and manual probe</summary>
         {services.map((service) => <div className={styles.service} key={service.uuid}>
           <b>{service.uuid}</b>
           {service.characteristics.map((characteristic) => <small key={characteristic.uuid}>{characteristic.uuid} · {characteristic.properties}</small>)}
@@ -559,22 +566,27 @@ export default function SmartwatchSetupPanel({
       </details>}
 
       {(message || error) && <p className={error ? styles.error : styles.message} role={error ? "alert" : "status"}>{error || message}</p>}
-      <div className={styles.logHeading}>
-        <div><h3>Live event log</h3><span>{entries.length} events · most recent at bottom</span></div>
-        <div className={styles.logButtons}>
-          <button type="button" onClick={() => void copyLog()}><Clipboard size={14} />Copy</button>
-          <button type="button" onClick={() => void shareLog()}><Download size={14} />Share / Export</button>
-          <button type="button" onClick={() => void clearLog()}>Clear</button>
+      <details className={styles.advanced}>
+        <summary>Technical event log</summary>
+        <div className={styles.advancedBody}>
+          <div className={styles.logHeading}>
+            <div><h3>Live event log</h3><span>{entries.length} events · most recent at bottom</span></div>
+            <div className={styles.logButtons}>
+              <button type="button" onClick={() => void copyLog()}><Clipboard size={14} />Copy</button>
+              <button type="button" onClick={() => void shareLog()}><Download size={14} />Share / Export</button>
+              <button type="button" onClick={() => void clearLog()}>Clear</button>
+            </div>
+          </div>
+          <div className={styles.log} role="log" aria-live="polite" aria-label="Smartwatch diagnostic events">
+            {entries.length === 0 ? <p>No events yet. Start Practice, then run a scan or try a watch feature.</p> : entries.map((entry, index) => {
+              const item = entry.entry ?? entry;
+              return <div className={styles.logEntry} key={`${item.at}-${index}`}>
+                <time>{item.at}</time><b>{item.channel ?? "EVENT"}</b><span>{item.message ?? JSON.stringify(item)}</span>
+              </div>;
+            })}
+          </div>
         </div>
-      </div>
-      <div className={styles.log} role="log" aria-live="polite" aria-label="Smartwatch diagnostic events">
-        {entries.length === 0 ? <p>No events yet. Start Practice, then run a scan or try a watch feature.</p> : entries.map((entry, index) => {
-          const item = entry.entry ?? entry;
-          return <div className={styles.logEntry} key={`${item.at}-${index}`}>
-            <time>{item.at}</time><b>{item.channel ?? "EVENT"}</b><span>{item.message ?? JSON.stringify(item)}</span>
-          </div>;
-        })}
-      </div>
+      </details>
     </section>
   );
 }

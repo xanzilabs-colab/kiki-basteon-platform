@@ -12,6 +12,11 @@
 .icon { display: grid; width: 36px; height: 36px; flex: none; place-items: center; border-radius: 12px; background: #f0e8f7; color: #522868; }
 .header h2,.learn h3,.probe h3,.logHeading h3 { margin: 0; font-size: 15px; font-weight: 800; }
 .header p,.learn p,.probe p { margin: 4px 0 0; color: #6e5a7c; font-size: 12px; line-height: 1.45; }
+.tip { display: grid; gap: 4px; padding: 11px 12px; border-radius: 12px; background: #f5f0f8; color: #442254; font-size: 12px; line-height: 1.45; }
+.tip span { color: #6e5a7c; font-size: 11px; }
+.connectionStatus { display: flex; align-items: center; min-height: 34px; }
+.connectionStatus span { color: #6e5a7c; font-size: 12px; font-weight: 700; }
+.connectionStatus .statusConnected { color: #39704e; }
 .channelGrid { display: grid; gap: 8px; grid-template-columns: repeat(2,minmax(0,1fr)); }
 .channel { display: grid; gap: 5px; padding: 11px; border: 1px solid #e6dcf0; border-radius: 13px; background: #fcfaff; }
 .channel > div { display: flex; align-items: center; gap: 7px; font-size: 12px; }
@@ -42,6 +47,9 @@
 .saved { background: #f8f5fb; }
 .services { padding: 10px; border: 1px solid #e6dcf0; border-radius: 12px; }
 .services summary { cursor: pointer; font-size: 12px; font-weight: 800; }
+.advanced { padding: 10px 11px; border: 1px solid #e6dcf0; border-radius: 12px; background: #fcfaff; }
+.advanced summary { color: #6e5a7c; cursor: pointer; font-size: 11px; font-weight: 700; }
+.advancedBody { display: grid; gap: 10px; padding-top: 11px; }
 .service { display: grid; gap: 5px; padding: 9px 0; border-top: 1px solid #eee8f3; font-size: 10px; overflow-wrap: anywhere; }
 .service small { color: #6e5a7c; overflow-wrap: anywhere; }
 .probe { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid #e6dcf0; }

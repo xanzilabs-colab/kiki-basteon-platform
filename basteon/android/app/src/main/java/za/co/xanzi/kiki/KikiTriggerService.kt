@@ -303,7 +303,7 @@ class KikiTriggerService : Service() {
             setCallback(mediaCallback())
             setMetadata(
                 MediaMetadataCompat.Builder()
-                    .putString(MediaMetadataCompat.METADATA_KEY_TITLE, "Kiki trigger")
+                    .putString(MediaMetadataCompat.METADATA_KEY_TITLE, "Accessory controls")
                     .build()
             )
             setPlaybackState(
