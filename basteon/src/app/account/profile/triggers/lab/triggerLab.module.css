@@ -231,6 +231,30 @@
 
 .settingsButton svg { color: #b9a9c7; }
 
+.watchSetup {
+  display: grid;
+  gap: 10px;
+}
+
+.watchSetup > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 11px 14px;
+  border: 1px solid var(--tl-line);
+  border-radius: 14px;
+  background: var(--tl-card);
+  color: var(--tl-ink);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 800;
+  list-style: none;
+}
+
+.watchSetup > summary::-webkit-details-marker { display: none; }
+.watchSetup > summary span { color: var(--tl-muted); font-size: 10px; font-weight: 600; text-align: right; }
+
 .card {
   min-width: 0;
   padding: 16px;

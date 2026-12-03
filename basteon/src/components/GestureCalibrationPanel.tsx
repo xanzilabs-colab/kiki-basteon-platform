@@ -593,6 +593,32 @@ export default function GestureCalibrationPanel({
     }
   }
 
+  async function saveAndFinishUnverified() {
+    if (!practice) return setError("Start Practice before saving a gesture profile.");
+    if (!mapping.sos || !mapping.cancel) return setError("Assign distinct SOS and Cancel gestures before saving.");
+    if (mappedErrors.length) return setError(mappedErrors.join(" "));
+    if (!profileNameForSave || profileNameForSave.length > 40) return setError("Enter a profile name between 1 and 40 characters.");
+    setBusy(true);
+    setError("");
+    try {
+      const existingProfile = profiles.find((profile) => profile.id === profileId);
+      const deviceRef = connected ? connected.ref : existingProfile?.deviceRef ?? (selectedAccessory || null);
+      const draft = asNativeProfile(profileId, profileNameForSave, kind, deviceRef, mapping, samples, analysis.timing, status, null);
+      const { profile: saved } = await KikiTrigger.saveProfile({ profile: draft });
+      const next = [...profiles.filter((profile) => profile.id !== saved.id), saved];
+      setProfiles(next);
+      setStep("done");
+      await syncProfiles(next);
+      setMessage(isProfileCurrent(saved, status)
+        ? "Saved. This exact setup was already verified on this phone."
+        : "Saved on this phone, but not tested. Live alerts stay blocked until you verify SOS and Cancel.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not save this gesture profile.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function finalizeVerification() {
     const existingProfile = profiles.find((profile) => profile.id === profileId);
     const deviceRef = connected ? connected.ref : existingProfile?.deviceRef ?? (selectedAccessory || null);
@@ -743,6 +769,16 @@ export default function GestureCalibrationPanel({
 
   const activeVerifyAction = verifyActions[verifyActionIndex];
   const mappedReady = Boolean(mapping.sos && mapping.cancel && mappedErrors.length === 0);
+  const validProfileName = Boolean(profileNameForSave && profileNameForSave.length <= 40);
+  const reviewBlockReason = !mapping.sos
+    ? "Choose a gesture for SOS."
+    : !mapping.cancel
+      ? "Choose a different gesture for Cancel."
+      : mappedErrors[0]
+        ? mappedErrors[0]
+        : !validProfileName
+          ? "Enter a profile name (up to 40 characters)."
+          : "";
   const currentStep = step === "preflight" ? "warmup" : step;
   const currentStepIndex = currentStep === "warmup" ? 0
     : currentStep === "calibrate" ? 1
@@ -778,19 +814,22 @@ export default function GestureCalibrationPanel({
       }}>
         <span>Accessory and profile settings</span><ChevronDown size={18} />
       </button>
-      <SmartwatchSetupPanel
-        practice={practice}
-        status={status}
-        profiles={profiles}
-        onSave={saveSmartwatchProfile}
-        onVerify={verifySmartwatchProfile}
-        onDelete={deleteSavedProfile}
-      />
+      <details className={styles.watchSetup}>
+        <summary>Smartwatch setup <span>Optional · only for watch-screen controls</span></summary>
+        <SmartwatchSetupPanel
+          practice={practice}
+          status={status}
+          profiles={profiles}
+          onSave={saveSmartwatchProfile}
+          onVerify={verifySmartwatchProfile}
+          onDelete={deleteSavedProfile}
+        />
+      </details>
       {practice && accessories.length === 0 && <p className={`${styles.message} ${styles.messageWarning}`}><AlertCircle size={17} />Connect your accessory, then refresh the accessory list in settings.</p>}
 
       {(step === "preflight" || step === "warmup") && <section className={styles.card} aria-labelledby="trigger-connect-title">
         <h2 className={styles.cardTitle} id="trigger-connect-title" ref={stepHeadingRef} tabIndex={-1}>1 · Check connection</h2>
-        <p className={styles.cardCopy}>Press your accessory once so Kiki can check that it receives the button signal.</p>
+        <p className={styles.cardCopy}>Use any accessory control once, including a touchscreen menu control, so Kiki can check that it receives a signal.</p>
         {selectedAccessory && !connected && <p className={`${styles.message} ${styles.messageWarning}`} role="status"><AlertCircle size={17} />The selected accessory is not connected. Connect it or choose a connected device in settings before capturing.</p>}
         {waiting && waitKind === "warmup" ? <div className={styles.listening} role="status"><i className={styles.listenDot} /><i className={styles.listenDot} /><i className={styles.listenDot} />Listening…</div> : <>
           {warmupSignature
@@ -825,7 +864,7 @@ export default function GestureCalibrationPanel({
 
       {step === "review" && <section className={styles.card} aria-labelledby="trigger-choose-title">
         <h2 className={styles.cardTitle} id="trigger-choose-title" ref={stepHeadingRef} tabIndex={-1}>3 · Choose actions</h2>
-        <p className={styles.cardCopy}>Choose from the exact ordered events your accessory sent. Play/Pause and volume sequences stay distinct.</p>
+        <p className={styles.cardCopy}>Choose from the exact ordered events your accessory sent, including touchscreen menu controls. Play/Pause and volume sequences stay distinct.</p>
         <label className={`${styles.field} ${styles.profileNameField}`}>Profile name
           <input
             ref={!profileNameForSave ? setStepActionRef : undefined}
@@ -929,7 +968,9 @@ export default function GestureCalibrationPanel({
       {step === "done" && <section className={styles.card} aria-labelledby="trigger-done-title">
         <div className={styles.verificationIcon + " " + styles.verificationIconDone} style={{ width: 64, height: 64, margin: "4px auto 14px" }}><Check size={30} /></div>
         <h2 className={styles.cardTitle} id="trigger-done-title" ref={stepHeadingRef} tabIndex={-1} style={{ textAlign: "center" }}>Setup complete</h2>
-        <p className={styles.cardCopy} style={{ textAlign: "center" }}>SOS and Cancel are verified for this phone and accessory.</p>
+        {profiles.some((profile) => profile.id === profileId && isProfileCurrent(profile, status))
+          ? <p className={styles.cardCopy} style={{ textAlign: "center" }}>SOS and Cancel are verified for this phone and accessory.</p>
+          : <p className={`${styles.message} ${styles.messageWarning}`} role="status"><AlertCircle size={17} />Your gestures are saved, but not tested. Live alerts remain disabled until you verify SOS and Cancel.</p>}
       </section>}
 
       {profiles.length > 0 && <details ref={savedSetupsRef} className={`${styles.card} ${styles.savedCard}`} open={savedSetupsOpen} onToggle={(event) => setSavedSetupsOpen(event.currentTarget.open)}>
@@ -962,7 +1003,11 @@ export default function GestureCalibrationPanel({
 
       <div className={styles.footer}>
         {(step === "preflight" || step === "warmup") && warmupSignature && <button ref={setStepActionRef} className={styles.primaryButton} type="button" disabled={!practice || busy} onClick={() => { setStep("calibrate"); setNoSignal(false); setMessage(""); }}>Continue</button>}
-        {step === "review" && mappedReady && profileNameForSave && <button ref={setStepActionRef} className={styles.primaryButton} type="button" disabled={!practice || busy} onClick={() => void saveDraftForVerification()}><ShieldCheck size={18} />Continue to safety check</button>}
+        {step === "review" && <>
+          <button ref={setStepActionRef} className={styles.primaryButton} type="button" disabled={!practice || busy || !mappedReady || !validProfileName} onClick={() => void saveDraftForVerification()}><ShieldCheck size={18} />Continue to safety check</button>
+          {reviewBlockReason && <p className={`${styles.message} ${styles.messageWarning}`} role="status"><AlertCircle size={17} />{reviewBlockReason}</p>}
+        </>}
+        {step === "verify" && <button className={styles.secondaryButton} type="button" disabled={!practice || busy} onClick={() => void saveAndFinishUnverified()}>Save and finish without testing</button>}
         {step === "done" && <Link ref={setStepActionRef} className={styles.primaryButton} href="/account/profile/triggers">Done</Link>}
         {(step === "calibrate" || step === "verify") && <button className={styles.ghostButton} type="button" disabled={busy || waiting} onClick={resetWizard}><RotateCcw size={15} />Reset setup</button>}
       </div>
