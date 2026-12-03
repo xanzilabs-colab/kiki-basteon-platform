@@ -102,7 +102,7 @@ export default function EarbudTriggerCard() {
           body: JSON.stringify({
             label: "This Android phone",
             kind: "android_shell",
-            countdown_s: 10,
+            countdown_s: 8,
             discreet: true,
             allow_medical: true,
           }),

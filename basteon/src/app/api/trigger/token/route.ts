@@ -11,7 +11,7 @@ const tokenKinds = ["ios_shortcut", "android_shortcut", "watch", "home_hub", "an
 const CreateBody = z.object({
   label: z.string().trim().min(1).max(40),
   kind: z.enum(tokenKinds),
-  countdown_s: z.number().int().min(1).max(60).default(10),
+  countdown_s: z.number().int().min(1).max(60).default(8),
   discreet: z.boolean().default(false),
   allow_medical: z.boolean().default(false),
 }).strict();

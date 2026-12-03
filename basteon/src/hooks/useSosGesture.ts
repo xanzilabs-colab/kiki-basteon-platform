@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent, TouchEvent as ReactTouchEvent } from "react";
-import { gestureReducer, HOLD_MS, medicalBubbleCenter, type Point, type SosType, type SosVia, typeSourceFor } from "@/lib/sos/sosGesture";
+import { gestureReducer, HOLD_MS, SOS_HOLD_MS, TAP_SLOP_PX, medicalBubbleCenter, type Point, type SosType, type SosVia, typeSourceFor } from "@/lib/sos/sosGesture";
 
 type Selection = (type: SosType, source: ReturnType<typeof typeSourceFor>) => void;
 
@@ -12,8 +12,10 @@ export function useSosGesture(onSelect: Selection) {
   const anchorRef = useRef<DOMRect | null>(null);
   const bubbleRef = useRef<HTMLDivElement>(null);
   const timer = useRef<number | null>(null);
+  const sosHoldTimer = useRef<number | null>(null);
   const pointerId = useRef<number | null>(null);
   const touchId = useRef<number | null>(null);
+  const startPos = useRef<Point | null>(null);
   const lastPointerActivationAt = useRef(0);
   const handledDone = useRef(false);
   const selectRef = useRef(onSelect);
@@ -30,20 +32,31 @@ export function useSosGesture(onSelect: Selection) {
   const clearTimer = useCallback(() => {
     if (timer.current !== null) window.clearTimeout(timer.current);
     timer.current = null;
+    if (sosHoldTimer.current !== null) window.clearTimeout(sosHoldTimer.current);
+    sosHoldTimer.current = null;
   }, []);
 
   const begin = useCallback((pos: Point, rect: DOMRect) => {
     lastPointerActivationAt.current = Date.now();
+    startPos.current = pos;
     anchorRef.current = rect;
     setAnchor(rect);
     dispatch({ kind: "down", pos, at: Date.now() });
     clearTimer();
     timer.current = window.setTimeout(() => dispatch({ kind: "holdTimer" }), HOLD_MS);
+    sosHoldTimer.current = window.setTimeout(() => dispatch({ kind: "sosHoldTimer" }), SOS_HOLD_MS);
   }, [clearTimer]);
 
   useEffect(() => {
+    const cancelSosHoldOnMovement = (pos: Point) => {
+      if (startPos.current && Math.hypot(pos.x - startPos.current.x, pos.y - startPos.current.y) > TAP_SLOP_PX) {
+        if (sosHoldTimer.current !== null) window.clearTimeout(sosHoldTimer.current);
+        sosHoldTimer.current = null;
+      }
+    };
     const onPointerMove = (event: PointerEvent) => {
       if (pointerId.current !== event.pointerId) return;
+      cancelSosHoldOnMovement({ x: event.clientX, y: event.clientY });
       dispatch({ kind: "move", pos: { x: event.clientX, y: event.clientY }, bubble: bubbleCenter() });
     };
     const onPointerUp = (event: PointerEvent) => {
@@ -51,6 +64,7 @@ export function useSosGesture(onSelect: Selection) {
       pointerId.current = null;
       touchId.current = null;
       clearTimer();
+      startPos.current = null;
       dispatch({ kind: "up", pos: { x: event.clientX, y: event.clientY }, bubble: bubbleCenter() });
     };
     const onPointerCancel = (event: PointerEvent) => {
@@ -58,6 +72,7 @@ export function useSosGesture(onSelect: Selection) {
       pointerId.current = null;
       if (touchId.current !== null) return;
       clearTimer();
+      startPos.current = null;
       anchorRef.current = null;
       dispatch({ kind: "cancel" });
     };
@@ -65,6 +80,7 @@ export function useSosGesture(onSelect: Selection) {
       const touch = Array.from(event.touches).find((item) => item.identifier === touchId.current);
       if (!touch || pointerId.current !== null) return;
       event.preventDefault();
+      cancelSosHoldOnMovement({ x: touch.clientX, y: touch.clientY });
       dispatch({
         kind: "move",
         pos: { x: touch.clientX, y: touch.clientY },
@@ -77,6 +93,7 @@ export function useSosGesture(onSelect: Selection) {
       touchId.current = null;
       if (pointerId.current !== null) return;
       clearTimer();
+      startPos.current = null;
       dispatch({
         kind: "up",
         pos: { x: touch.clientX, y: touch.clientY },
@@ -88,6 +105,7 @@ export function useSosGesture(onSelect: Selection) {
       touchId.current = null;
       if (pointerId.current !== null) return;
       clearTimer();
+      startPos.current = null;
       anchorRef.current = null;
       dispatch({ kind: "cancel" });
     };
@@ -146,6 +164,7 @@ export function useSosGesture(onSelect: Selection) {
     dispatch({ kind: "reset" });
     pointerId.current = null;
     touchId.current = null;
+    startPos.current = null;
     anchorRef.current = null;
     clearTimer();
     setAnchor(null);

@@ -12,7 +12,7 @@ type Props = {
   onSelect: (type: SosType, source: "tap" | "hold_slide") => void;
 };
 
-const COACH_KEY = "kiki-sos-hold-coach";
+const COACH_KEY = "kiki-sos-hold-coach-v2";
 
 function buzz(pattern: number | number[]) {
   try {
@@ -42,12 +42,13 @@ export function SosActionButton({ className, title, children, onSelect }: Props)
 
   useEffect(() => {
     if (!coach) return;
+    if (phase === "holding") return;
     const timeout = window.setTimeout(() => setCoach(false), 5_000);
     return () => window.clearTimeout(timeout);
-  }, [coach]);
+  }, [coach, phase]);
 
   useEffect(() => {
-    if (phase === "holding") setCoach(false);
+    if (phase === "done") setCoach(false);
   }, [phase]);
 
   useEffect(() => {
@@ -80,7 +81,7 @@ export function SosActionButton({ className, title, children, onSelect }: Props)
         type="button"
         className={className}
         title={title}
-        aria-label="SOS. Tap to send an emergency alert. Press and hold, then slide to Medical."
+        aria-label="SOS. Press and hold for 2 seconds to open SOS confirmation. Hold and slide right to Medical. Keyboard activation opens SOS confirmation."
         style={{ touchAction: "none", userSelect: "none", WebkitTouchCallout: "none" }}
         {...gesture.buttonProps}
         onContextMenu={gesture.onContextMenu}
@@ -127,7 +128,7 @@ export function SosActionButton({ className, title, children, onSelect }: Props)
               animation: "kikiCoachDrop 2.2s ease-in-out infinite",
             }}
           />
-          Hold, then slide to Medical
+          {phase === "holding" ? "Keep holding for SOS · slide right for Medical" : "Hold 2 seconds for SOS · slide right for Medical"}
         </span>
       )}
 

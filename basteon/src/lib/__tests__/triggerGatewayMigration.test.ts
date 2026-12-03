@@ -10,6 +10,10 @@ const integrationSql = readFileSync(
   fileURLToPath(new URL("../../../supabase/migrations/20261112000100_trigger_virtual_endpoints_and_user_cancel.sql", import.meta.url)),
   "utf8",
 );
+const countdownSql = readFileSync(
+  fileURLToPath(new URL("../../../supabase/migrations/20261203000100_set_sos_countdown_to_eight_seconds.sql", import.meta.url)),
+  "utf8",
+);
 
 describe("Bluetooth trigger gateway migration", () => {
   it("stores only token hashes and restricts gateway RPCs to the service role", () => {
@@ -62,5 +66,12 @@ describe("Bluetooth trigger gateway migration", () => {
     expect(sql).toContain("create table if not exists public.shell_status");
     expect(sql).toContain("create table if not exists public.trigger_devices");
     expect(sql).toContain("create table if not exists public.trigger_diagnostics");
+  });
+
+  it("sets active trigger countdowns and future token defaults to eight seconds", () => {
+    expect(countdownSql).toContain("alter column countdown_s set default 8");
+    expect(countdownSql).toContain("set countdown_s = 8");
+    expect(countdownSql).toContain("where revoked_at is null");
+    expect(countdownSql).toContain("p_countdown_s integer default 8");
   });
 });

@@ -1,7 +1,8 @@
 export type SosType = "sos" | "medical";
-export type SosVia = "tap" | "hold_slide" | "hold_release";
+export type SosVia = "tap" | "hold_slide" | "hold_sos";
 
 export const HOLD_MS = 300;
+export const SOS_HOLD_MS = 2_000;
 export const TAP_SLOP_PX = 12;
 export const ARM_RADIUS_PX = 64;
 export const MEDICAL_BUBBLE_SIZE_PX = 124;
@@ -38,6 +39,7 @@ export type GestureState =
 export type GestureEvent =
   | { kind: "down"; pos: Point; at: number }
   | { kind: "holdTimer" }
+  | { kind: "sosHoldTimer" }
   | { kind: "move"; pos: Point; bubble: Point | null }
   | { kind: "up"; pos: Point; bubble: Point | null }
   | { kind: "cancel" }
@@ -64,6 +66,11 @@ export function gestureReducer(s: GestureState, e: GestureEvent): GestureState {
         ? { phase: "holding", start: s.start, pos: s.start, armed: false }
         : s;
 
+    case "sosHoldTimer":
+      return s.phase === "holding" && !s.armed
+        ? { phase: "done", type: "sos", via: "hold_sos" }
+        : s;
+
     case "move":
       if (s.phase === "pressing") {
         return dist(s.start, e.pos) > TAP_SLOP_PX
@@ -74,11 +81,11 @@ export function gestureReducer(s: GestureState, e: GestureEvent): GestureState {
       return s;
 
     case "up":
-      if (s.phase === "pressing") return { phase: "done", type: "sos", via: "tap" };
+      if (s.phase === "pressing") return { phase: "idle" };
       if (s.phase === "holding") {
         return isMedicalSlide(s.start, e.pos, e.bubble)
           ? { phase: "done", type: "medical", via: "hold_slide" }
-          : { phase: "done", type: "sos", via: "hold_release" };
+          : { phase: "idle" };
       }
       return s;
 

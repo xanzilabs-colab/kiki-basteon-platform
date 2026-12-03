@@ -16,14 +16,22 @@ describe("SOS gesture state machine", () => {
     expect(position.left + 124).toBeLessThanOrEqual(378);
   });
 
-  it("turns a quick press and release into SOS", () => {
+  it("does not trigger SOS from a quick tap", () => {
     expect(reduce([{ kind: "down", pos: origin, at: 0 }, { kind: "up", pos: origin, bubble: null }]))
-      .toEqual({ phase: "done", type: "sos", via: "tap" });
+      .toEqual({ phase: "idle" });
   });
 
-  it("keeps hold-and-release outside the bubble as SOS", () => {
+  it("does not trigger SOS from a hold shorter than two seconds", () => {
     expect(reduce([{ kind: "down", pos: origin, at: 0 }, { kind: "holdTimer" }, { kind: "up", pos: origin, bubble }]))
-      .toEqual({ phase: "done", type: "sos", via: "hold_release" });
+      .toEqual({ phase: "idle" });
+  });
+
+  it("activates SOS after a stationary two-second hold", () => {
+    expect(reduce([
+      { kind: "down", pos: origin, at: 0 },
+      { kind: "holdTimer" },
+      { kind: "sosHoldTimer" },
+    ])).toEqual({ phase: "done", type: "sos", via: "hold_sos" });
   });
 
   it("enters the visible hold state while the SOS button remains pressed", () => {
@@ -49,7 +57,7 @@ describe("SOS gesture state machine", () => {
     ])).toEqual({ phase: "done", type: "medical", via: "hold_slide" });
   });
 
-  it("keeps a left swipe as regular SOS", () => {
+  it("does not trigger SOS when the user slides left", () => {
     const start = { x: 100, y: 120 };
     const end = { x: 40, y: 120 };
 
@@ -58,7 +66,16 @@ describe("SOS gesture state machine", () => {
       { kind: "holdTimer" },
       { kind: "move", pos: end, bubble: null },
       { kind: "up", pos: end, bubble: null },
-    ])).toEqual({ phase: "done", type: "sos", via: "hold_release" });
+    ])).toEqual({ phase: "idle" });
+  });
+
+  it("does not let the SOS hold timer override an armed Medical swipe", () => {
+    expect(reduce([
+      { kind: "down", pos: origin, at: 0 },
+      { kind: "holdTimer" },
+      { kind: "move", pos: bubble, bubble },
+      { kind: "sosHoldTimer" },
+    ])).toEqual({ phase: "holding", start: origin, pos: bubble, armed: true });
   });
 
   it("recognizes a fast right swipe before the Medical bubble has rendered", () => {

@@ -832,7 +832,7 @@ class KikiTriggerService : Service() {
                 when {
                     isTest -> log("TEST MODE: $type press recorded; no active alert, countdown, or push notification was created")
                     pendingId.isNotBlank() -> {
-                        val countdown = result.body?.optInt("countdown_s", 10) ?: 10
+                        val countdown = result.body?.optInt("countdown_s", 8) ?: 8
                         log("LIVE ALERT: $type pending ${pendingId.take(8)} for ${countdown}s; server accepted the alert request")
                         result.body?.optJSONObject("delivery")?.let { delivery ->
                             log(

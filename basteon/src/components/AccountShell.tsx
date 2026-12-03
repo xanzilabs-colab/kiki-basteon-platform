@@ -24,6 +24,7 @@ const links = [
   { href: "/account/devices", label: "Devices", icon: Smartphone },
   { href: "/account/profile", label: "Account", icon: UserRound },
 ];
+const SOS_COUNTDOWN_SECONDS = 8;
 
 const AccountMenuFeatureContext = createContext({ stoepEnabled: false, calmEnabled: false });
 
@@ -41,7 +42,7 @@ export function AccountShell({ name, children, initialDarkTheme = false, stoepEn
   const [sosBusy, setSosBusy] = useState(false);
   const [sosError, setSosError] = useState("");
   const [sosDeadline, setSosDeadline] = useState<number | null>(null);
-  const [sosSeconds, setSosSeconds] = useState(3);
+  const [sosSeconds, setSosSeconds] = useState(SOS_COUNTDOWN_SECONDS);
   const [sosType, setSosType] = useState<SosType>("sos");
   const [sosTypeSource, setSosTypeSource] = useState<"tap" | "hold_slide">("tap");
   const [sosSent, setSosSent] = useState<{ id: string; type: SosType } | null>(null);
@@ -99,8 +100,8 @@ export function AccountShell({ name, children, initialDarkTheme = false, stoepEn
     setSosError("");
     setSosType(type);
     setSosTypeSource(source);
-    setSosSeconds(3);
-    setSosDeadline(Date.now() + 3_000);
+    setSosSeconds(SOS_COUNTDOWN_SECONDS);
+    setSosDeadline(Date.now() + SOS_COUNTDOWN_SECONDS * 1_000);
     setSosOpen(true);
   }
 
@@ -384,8 +385,8 @@ export function AccountShell({ name, children, initialDarkTheme = false, stoepEn
             </Link>
           ))}
         </nav>
-        <SosActionButton className="account-desktop-sos btn btn-danger mx-3 mt-auto" title="Send emergency alert" onSelect={openSos}>
-          <KikiMark size={48} zoom={2} /> Send SOS
+        <SosActionButton className="account-desktop-sos btn btn-danger mx-3 mt-auto" title="Hold 2 seconds for SOS; slide right for Medical" onSelect={openSos}>
+          <KikiMark size={48} zoom={2} /> Hold for SOS
         </SosActionButton>
         <button className="account-desktop-call btn mx-3 mt-2" onClick={() => void startSafetyCall()}>
           <PhoneCall size={18} /> Safety call
@@ -436,7 +437,7 @@ export function AccountShell({ name, children, initialDarkTheme = false, stoepEn
             <span>{link.label}</span>
           </Link>
         ))}
-        <SosActionButton className="account-mobile-sos" title="Send SOS" onSelect={openSos}>
+        <SosActionButton className="account-mobile-sos" title="Hold 2 seconds for SOS; slide right for Medical" onSelect={openSos}>
           <KikiMark size={70} zoom={2.2} />
         </SosActionButton>
         {mobileNavLinks.slice(2).map((link) => (

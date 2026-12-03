@@ -51,7 +51,7 @@ export async function POST(request: Request) {
 
   let delivery: Awaited<ReturnType<typeof sendPushNotificationsToUser>> | null = null;
   if (!data?.test && !data?.reused && data?.user_id) {
-    const seconds = Number.isInteger(data.countdown_s) ? data.countdown_s : 10;
+    const seconds = Number.isInteger(data.countdown_s) ? data.countdown_s : 8;
     const activationTime = typeof data.activates_at === "string" ? Date.parse(data.activates_at) : Number.NaN;
     const activateAt = Number.isFinite(activationTime) ? activationTime : Date.now() + seconds * 1000;
     after(async () => {

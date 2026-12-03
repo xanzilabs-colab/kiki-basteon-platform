@@ -242,7 +242,7 @@ export default function DevicesPage() {
         <span className="devices-sos-guide-icon"><Info size={18} /></span>
         <div>
           <h2>How the SOS button works</h2>
-          <p>Tap for SOS. Hold and slide to Medical. A three-second countdown lets you cancel or switch the emergency type before sending.</p>
+          <p>Hold SOS for 2 seconds. Hold and slide right to Medical. An 8-second countdown lets you cancel or switch the emergency type before sending.</p>
         </div>
       </section>
     </div>

@@ -52,6 +52,23 @@ describe("/api/trigger/token", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
+  it("uses an eight-second countdown when one is not supplied", async () => {
+    const db = fakeSupabase(() => ({}), (name) => (
+      name === "trigger_token_create" ? { data: { id: tokenId } } : {}
+    ));
+    mocks.admin.mockReturnValue(db.client);
+
+    const response = await POST(jsonRequest("http://localhost/api/trigger/token", {
+      label: "Phone trigger",
+      kind: "android_shell",
+    }));
+
+    expect(response.status).toBe(201);
+    expect(db.rpc).toHaveBeenCalledWith("trigger_token_create", expect.objectContaining({
+      p_countdown_s: 8,
+    }));
+  });
+
   it("deletes only the authenticated caller's token", async () => {
     const db = fakeSupabase(() => ({}), (name) => (
       name === "trigger_token_revoke" ? { data: true } : {}
