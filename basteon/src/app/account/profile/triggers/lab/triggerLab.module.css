@@ -315,6 +315,46 @@ a.primaryButton { text-decoration: none; }
 .ghostButton { min-height: 42px; background: transparent; color: var(--tl-muted); font-size: 14px; }
 .warningButton { min-height: 46px; border: 1px solid var(--tl-warn-line); background: var(--tl-warn-bg); color: var(--tl-warn); font-size: 14px; }
 
+.quickProgress {
+  display: grid;
+  min-height: 76px;
+  grid-template-columns: 24px 1fr;
+  align-items: center;
+  gap: 8px 11px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--tl-bg);
+  color: var(--tl-deep);
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.quickSpinner {
+  width: 21px;
+  height: 21px;
+  border: 3px solid var(--tl-line);
+  border-top-color: var(--tl-plum);
+  border-radius: 50%;
+  animation: quickSpin .8s linear infinite;
+}
+
+.quickProgressTrack {
+  grid-column: 1 / -1;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--tl-line);
+}
+
+.quickProgressTrack i {
+  display: block;
+  width: 35%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--tl-plum);
+  animation: quickProgress 3s ease-in-out infinite;
+}
+
 .listening {
   display: flex;
   min-height: 52px;
@@ -582,6 +622,8 @@ a.primaryButton { text-decoration: none; }
 
 @keyframes pulse { 50% { opacity: .35; } }
 @keyframes rise { from { transform: translateY(30px); opacity: .7; } }
+@keyframes quickSpin { to { transform: rotate(360deg); } }
+@keyframes quickProgress { 50% { transform: translateX(180%); } }
 
 @media (max-width: 560px) {
   .page {

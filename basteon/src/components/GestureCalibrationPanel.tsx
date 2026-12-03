@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertCircle, Check, ChevronDown, ChevronRight, CircleHelp, RotateCcw, ShieldCheck, Trash2, X } from "lucide-react";
+import { AlertCircle, Check, ChevronDown, ChevronRight, CircleHelp, RotateCcw, ShieldCheck, Sparkles, Trash2, X } from "lucide-react";
 import { useAppDialog } from "@/components/AppDialogProvider";
 import { KikiTrigger, type EverydayDevice, type GestureProfile, type TriggerEvent } from "@/lib/kikiTrigger";
 import styles from "@/app/account/profile/triggers/lab/triggerLab.module.css";
@@ -15,6 +15,11 @@ import {
   type Sample,
 } from "@/lib/triggerGestures/analyze";
 import { resolveGestureProfileName } from "@/lib/triggerGestures/profileSetup";
+import {
+  mappingForRecommendation,
+  rankGestureRecommendations,
+  type GestureRecommendation,
+} from "@/lib/triggerGestures/recommend";
 import SmartwatchSetupPanel from "@/components/SmartwatchSetupPanel";
 
 const ACTIONS: { id: Action; label: string }[] = [
@@ -24,7 +29,7 @@ const ACTIONS: { id: Action; label: string }[] = [
   { id: "cancel", label: "Cancel countdown" },
 ];
 
-type Step = "preflight" | "warmup" | "calibrate" | "review" | "verify" | "done";
+type Step = "quick" | "preflight" | "warmup" | "calibrate" | "review" | "verify" | "done";
 type WaitKind = "warmup" | "sample" | "verify" | null;
 type Accessory = { ref: string | null; label: string; kind: string };
 type DeviceConfiguration = { ref: string | null; label: string; kind: string; connected: boolean; profiles: GestureProfile[] };
@@ -54,6 +59,14 @@ function humanize(signature: string) {
     "-": " · pause · ",
   };
   return [...signature].map((token) => tokens[token] ?? token).join("");
+}
+
+function recommendationKey(profile: GestureProfile, deviceRef: string) {
+  const mapping = Object.entries(profile.mapping)
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([signature, action]) => `${signature}=${action}`)
+    .join(",");
+  return `${deviceRef}:${profile.kind}:${mapping}`;
 }
 
 function asNativeProfile(
@@ -115,7 +128,7 @@ export default function GestureCalibrationPanel({
   const [editingAction, setEditingAction] = useState<Action | null>(null);
   const [savedSetupsOpen, setSavedSetupsOpen] = useState(false);
   const [profileId, setProfileId] = useState(() => id());
-  const [step, setStep] = useState<Step>("preflight");
+  const [step, setStep] = useState<Step>("quick");
   const [samples, setSamples] = useState<Sample[]>([]);
   const [tapCount, setTapCount] = useState(1);
   const [maxTapCount, setMaxTapCount] = useState(3);
@@ -135,6 +148,13 @@ export default function GestureCalibrationPanel({
   const [verifyActionIndex, setVerifyActionIndex] = useState(0);
   const [verifyHits, setVerifyHits] = useState(0);
   const [verifyResult, setVerifyResult] = useState("");
+  const [quickLoading, setQuickLoading] = useState(false);
+  const [quickStage, setQuickStage] = useState("");
+  const [quickSuggestions, setQuickSuggestions] = useState<GestureRecommendation[]>([]);
+  const [quickSuggestionIndex, setQuickSuggestionIndex] = useState(0);
+  const [quickFailures, setQuickFailures] = useState(0);
+  const [quickSuggested, setQuickSuggested] = useState(false);
+  const [rejectedRecommendationKeys, setRejectedRecommendationKeys] = useState<string[]>([]);
   const savedSetupsRef = useRef<HTMLDetailsElement>(null);
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
   const stepActionRef = useRef<HTMLElement | null>(null);
@@ -159,6 +179,7 @@ export default function GestureCalibrationPanel({
   const timerRef = useRef<number | null>(null);
   const finalizeVerificationRef = useRef<() => Promise<void>>(async () => undefined);
   const finalizingRef = useRef(false);
+  const quickRunRef = useRef(0);
   tapCountRef.current = tapCount;
   mappingRef.current = mapping;
   verifyActionsRef.current = verifyActions;
@@ -438,6 +459,7 @@ export default function GestureCalibrationPanel({
     });
 
     return () => {
+      quickRunRef.current += 1;
       void subscription.then((handle) => handle.remove());
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
       waitingRef.current = false;
@@ -453,7 +475,8 @@ export default function GestureCalibrationPanel({
   }, [practice, loadProfiles]);
 
   function resetWizard() {
-    setStep("preflight");
+    quickRunRef.current += 1;
+    setStep("quick");
     setSamples([]);
     setTapCount(1);
     setMaxTapCount(3);
@@ -464,6 +487,12 @@ export default function GestureCalibrationPanel({
     setNoSignal(false);
     setMessage("");
     setError("");
+    setQuickLoading(false);
+    setQuickStage("");
+    setQuickSuggestions([]);
+    setQuickSuggestionIndex(0);
+    setQuickFailures(0);
+    setQuickSuggested(false);
     setVerifyActions([]);
     verifyActionsRef.current = [];
     setVerifyActionIndex(0);
@@ -474,6 +503,168 @@ export default function GestureCalibrationPanel({
     const newId = id();
     setProfileId(newId);
     profileIdRef.current = newId;
+  }
+
+  function applyQuickRecommendation(recommendation: GestureRecommendation, index: number) {
+    const newId = id();
+    profileIdRef.current = newId;
+    setProfileId(newId);
+    setProfileName(generatedProfileName);
+    setProfileNameEdited(false);
+    setSamples(recommendation.profile.library.map((sample) => ({
+      prompted: sample.prompted,
+      sig: sample.sig,
+      presses: sample.presses,
+      gaps: sample.gaps,
+    })));
+    setMapping(mappingForRecommendation(recommendation.profile.mapping));
+    setQuickSuggestionIndex(index);
+    setQuickSuggested(true);
+    setNoSignal(false);
+    setVerifyResult("");
+    setStep("review");
+    setMessage(
+      recommendation.verified
+        ? `Suggested from a ${recommendation.sameKind ? "matching accessory type" : "similar saved accessory"} profile that passed verification. Test it with this accessory before enabling live alerts.`
+        : `Suggested from a saved ${recommendation.sameKind ? "matching accessory type" : "similar"} profile that has not passed verification. Test it with this accessory before enabling live alerts.`,
+    );
+  }
+
+  async function startQuickCalibration() {
+    const run = ++quickRunRef.current;
+    setQuickLoading(true);
+    setError("");
+    setMessage("");
+    setQuickFailures(0);
+    setQuickSuggested(false);
+    try {
+      if (!practice) {
+        setQuickStage("Pausing live alerts and starting safe Practice");
+        if (!await onStartPractice()) return;
+      }
+      if (!connected) {
+        setError("Connect an accessory first, then select it under Accessory and profile settings.");
+        return;
+      }
+
+      const stages = [
+        "Reading saved accessory setup history",
+        "Ranking saved patterns by verification and accessory type",
+        "Preparing the best candidate sequences",
+      ];
+      for (const stage of stages) {
+        if (quickRunRef.current !== run) return;
+        setQuickStage(stage);
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 1_000));
+      }
+      if (quickRunRef.current !== run) return;
+
+      const local = await KikiTrigger.getProfiles();
+      const merged = new Map<string, GestureProfile>();
+      for (const profile of local.profiles) merged.set(profile.id, profile);
+      for (const profile of profiles) merged.set(profile.id, profile);
+      const availableKinds = ["earbuds", "wired", "car", "speaker", "watch", "ring", "other"];
+      const accessoryKind = availableKinds.includes(connected.kind)
+        ? connected.kind as GestureProfile["kind"]
+        : kind;
+      let accountHistoryUnavailable = false;
+      try {
+        const query = new URLSearchParams({ kind: accessoryKind });
+        if (status.appVersion) query.set("appVersion", status.appVersion);
+        if (status.androidSdk) query.set("androidSdk", String(status.androidSdk));
+        const response = await fetch(`/api/trigger/recommendations?${query}`, { cache: "no-store" });
+        if (!response.ok) {
+          accountHistoryUnavailable = true;
+        } else {
+          const payload = await response.json() as { recommendations?: GestureRecommendation[] };
+          if (Array.isArray(payload.recommendations)) {
+            for (const recommendation of payload.recommendations) {
+              if (recommendation?.profile?.id && recommendation.profile.mapping && Array.isArray(recommendation.profile.library)) {
+                merged.set(recommendation.profile.id, recommendation.profile);
+              }
+            }
+          } else {
+            accountHistoryUnavailable = true;
+          }
+        }
+      } catch {
+        accountHistoryUnavailable = true;
+      }
+      const currentDeviceRef = connected.ref ?? selectedAccessory;
+      const availableProfiles = [...merged.values()].filter(
+        (profile) => !rejectedRecommendationKeys.includes(recommendationKey(profile, currentDeviceRef)),
+      );
+      const recommendations = rankGestureRecommendations(
+        availableProfiles,
+        accessoryKind,
+        status.appVersion,
+        status.androidSdk,
+      );
+      setQuickSuggestions(recommendations);
+      if (!recommendations.length) {
+        setQuickSuggested(false);
+        setStep("preflight");
+        setMessage(accountHistoryUnavailable
+          ? "Account history could not be reached and there are no complete on-phone patterns to recommend. Use the guided manual calibration below."
+          : "No complete saved patterns are available to recommend yet. Use the guided manual calibration below.");
+        return;
+      }
+      applyQuickRecommendation(recommendations[0], 0);
+      if (accountHistoryUnavailable) {
+        setMessage((previous) => `${previous} Account history was unavailable, so this suggestion uses on-phone profiles only.`);
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not prepare a quick calibration suggestion.");
+    } finally {
+      if (quickRunRef.current === run) {
+        setQuickLoading(false);
+        setQuickStage("");
+      }
+    }
+  }
+
+  async function rejectQuickRecommendation() {
+    const failedRecommendation = quickSuggestions[quickSuggestionIndex];
+    if (!failedRecommendation) return;
+    const key = recommendationKey(failedRecommendation.profile, connected?.ref ?? selectedAccessory);
+    setRejectedRecommendationKeys((previous) => previous.includes(key) ? previous : [...previous, key]);
+
+    const savedDraft = step === "verify"
+      ? profiles.find((profile) => profile.id === profileId && profile.verifiedAt === null)
+      : undefined;
+    if (savedDraft) {
+      setBusy(true);
+      setError("");
+      try {
+        await KikiTrigger.deleteProfile({ id: savedDraft.id });
+        const remainingProfiles = profiles.filter((profile) => profile.id !== savedDraft.id);
+        setProfiles(remainingProfiles);
+        await syncProfiles(remainingProfiles, [savedDraft.id]);
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : "Could not remove the failed draft profile.");
+        return;
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    const failures = quickFailures + 1;
+    setQuickFailures(failures);
+    const nextIndex = quickSuggestionIndex + 1;
+    if (failures >= 2 || nextIndex >= quickSuggestions.length) {
+      setQuickSuggested(false);
+      setStep("preflight");
+      setMessage("The quick suggestions did not work. Continue with manual calibration; live alerts remain blocked until the finished setup passes its safety check.");
+      return;
+    }
+    applyQuickRecommendation(quickSuggestions[nextIndex], nextIndex);
+  }
+
+  async function startManualCalibration() {
+    setError("");
+    if (!practice && !await onStartPractice()) return;
+    setMessage("");
+    setStep("preflight");
   }
 
   function rememberPagePosition() {
@@ -560,6 +751,13 @@ export default function GestureCalibrationPanel({
     appendSample({ prompted: tapCountRef.current, sig: "", presses: 0, gaps: [] });
   }
 
+  function activeTiming() {
+    const suggestedProfile = quickSuggested ? quickSuggestions[quickSuggestionIndex]?.profile : undefined;
+    return suggestedProfile
+      ? { gapMs: suggestedProfile.gapMs, settleMs: suggestedProfile.settleMs }
+      : analysis.timing;
+  }
+
   async function saveDraftForVerification() {
     if (!practice) return setError("Start Practice before saving or verifying a gesture profile.");
     if (!profileNameForSave || !profileId) return setError("Enter a name for this profile.");
@@ -567,7 +765,7 @@ export default function GestureCalibrationPanel({
     if (mappedErrors.length) return setError(mappedErrors.join(" "));
     const existingProfile = profiles.find((profile) => profile.id === profileId);
     const deviceRef = connected ? connected.ref : existingProfile?.deviceRef ?? (selectedAccessory || null);
-    const draft = asNativeProfile(profileId, profileNameForSave, kind, deviceRef, mapping, samples, analysis.timing, status, null);
+    const draft = asNativeProfile(profileId, profileNameForSave, kind, deviceRef, mapping, samples, activeTiming(), status, null);
     setBusy(true);
     setError("");
     try {
@@ -603,7 +801,7 @@ export default function GestureCalibrationPanel({
     try {
       const existingProfile = profiles.find((profile) => profile.id === profileId);
       const deviceRef = connected ? connected.ref : existingProfile?.deviceRef ?? (selectedAccessory || null);
-      const draft = asNativeProfile(profileId, profileNameForSave, kind, deviceRef, mapping, samples, analysis.timing, status, null);
+      const draft = asNativeProfile(profileId, profileNameForSave, kind, deviceRef, mapping, samples, activeTiming(), status, null);
       const { profile: saved } = await KikiTrigger.saveProfile({ profile: draft });
       const next = [...profiles.filter((profile) => profile.id !== saved.id), saved];
       setProfiles(next);
@@ -622,7 +820,7 @@ export default function GestureCalibrationPanel({
   async function finalizeVerification() {
     const existingProfile = profiles.find((profile) => profile.id === profileId);
     const deviceRef = connected ? connected.ref : existingProfile?.deviceRef ?? (selectedAccessory || null);
-    const verified = asNativeProfile(profileId, profileNameForSave, kind, deviceRef, mapping, samples, analysis.timing, status, Date.now());
+    const verified = asNativeProfile(profileId, profileNameForSave, kind, deviceRef, mapping, samples, activeTiming(), status, Date.now());
     try {
       await KikiTrigger.saveProfile({ profile: verified });
       const next = [...profiles.filter((profile) => profile.id !== verified.id), verified];
@@ -779,11 +977,9 @@ export default function GestureCalibrationPanel({
         : !validProfileName
           ? "Enter a profile name (up to 40 characters)."
           : "";
-  const currentStep = step === "preflight" ? "warmup" : step;
-  const currentStepIndex = currentStep === "warmup" ? 0
-    : currentStep === "calibrate" ? 1
-      : currentStep === "review" ? 2
-        : 3;
+  const currentStepIndex = step === "quick" || step === "preflight" || step === "warmup" ? 0
+    : step === "calibrate" || step === "review" ? 1
+      : 2;
   const profilesNeedingCheck = profiles.filter((profile) => !isProfileCurrent(profile, status)).length;
 
   function assignGesture(action: Action, signature: string | undefined) {
@@ -799,8 +995,8 @@ export default function GestureCalibrationPanel({
   return (
     <section className={styles.wizard}>
       <ol className={styles.steps} aria-label="Setup progress">
-        {(["Connect", "Capture", "Choose", "Verify"] as const).map((label, index) => {
-          const done = currentStep === "done" || index < currentStepIndex;
+        {(["Calibrate", "Assign", "Test"] as const).map((label, index) => {
+          const done = step === "done" || index < currentStepIndex;
           const current = !done && index === currentStepIndex;
           return <li className={`${styles.step} ${done ? styles.stepDone : ""} ${current ? styles.stepCurrent : ""}`} key={label} aria-current={current ? "step" : undefined}>
             <i className={styles.stepMarker}>{done ? <Check size={15} /> : index + 1}</i>{label}
@@ -826,6 +1022,25 @@ export default function GestureCalibrationPanel({
         />
       </details>
       {practice && accessories.length === 0 && <p className={`${styles.message} ${styles.messageWarning}`}><AlertCircle size={17} />Connect your accessory, then refresh the accessory list in settings.</p>}
+
+      {step === "quick" && <section className={styles.card} aria-labelledby="trigger-quick-title">
+        <h2 className={styles.cardTitle} id="trigger-quick-title" ref={stepHeadingRef} tabIndex={-1}>Start quick calibration</h2>
+        <p className={styles.cardCopy}>Kiki ranks saved patterns, prioritizing verified setups for this accessory type, then suggests SOS and Cancel. You’ll assign the actions and test them on this exact device before live alerts can be enabled.</p>
+        {quickLoading
+          ? <div className={styles.quickProgress} role="status" aria-live="polite">
+            <span className={styles.quickSpinner} aria-hidden="true" />
+            <span>{quickStage || "Preparing a suggestion…"}</span>
+            <div className={styles.quickProgressTrack}><i /></div>
+          </div>
+          : <div className={styles.buttonRow}>
+            <button ref={setStepActionRef} className={styles.primaryButton} type="button" disabled={quickLoading} onClick={() => void startQuickCalibration()}>
+              <Sparkles size={18} />Start calibration
+            </button>
+            <button className={styles.secondaryButton} type="button" onClick={() => void startManualCalibration()}>Use manual setup</button>
+          </div>}
+        {!connected && <p className={`${styles.message} ${styles.messageWarning}`} role="status"><AlertCircle size={17} />Connect an accessory, then select it under Accessory and profile settings.</p>}
+        <p className={styles.fieldHelp}>Safe Practice starts automatically if needed. If the available suggestions fail (up to two), Kiki opens the guided manual setup.</p>
+      </section>}
 
       {(step === "preflight" || step === "warmup") && <section className={styles.card} aria-labelledby="trigger-connect-title">
         <h2 className={styles.cardTitle} id="trigger-connect-title" ref={stepHeadingRef} tabIndex={-1}>1 · Check connection</h2>
@@ -863,8 +1078,15 @@ export default function GestureCalibrationPanel({
       </section>}
 
       {step === "review" && <section className={styles.card} aria-labelledby="trigger-choose-title">
-        <h2 className={styles.cardTitle} id="trigger-choose-title" ref={stepHeadingRef} tabIndex={-1}>3 · Choose actions</h2>
-        <p className={styles.cardCopy}>Choose from the exact ordered events your accessory sent, including touchscreen menu controls. Play/Pause and volume sequences stay distinct.</p>
+        <h2 className={styles.cardTitle} id="trigger-choose-title" ref={stepHeadingRef} tabIndex={-1}>2 · Assign actions</h2>
+        <p className={styles.cardCopy}>{quickSuggested
+          ? "These are candidate sequences from your saved profile history, not yet detected from this accessory. Assign SOS and Cancel, then test them on this device."
+          : "Choose from the exact ordered events your accessory sent, including touchscreen menu controls. Play/Pause and volume sequences stay distinct."}</p>
+        {quickSuggested && <p className={`${styles.message} ${styles.messageInfo}`} role="status">
+          {quickSuggestions[quickSuggestionIndex]?.sameKind ? "Same accessory type" : "Similar accessory type"}
+          {quickSuggestions[quickSuggestionIndex]?.verified ? " · previously verified" : " · not previously verified"}
+          {" · "}candidate {quickSuggestionIndex + 1} of {quickSuggestions.length}
+        </p>}
         <label className={`${styles.field} ${styles.profileNameField}`}>Profile name
           <input
             ref={!profileNameForSave ? setStepActionRef : undefined}
@@ -878,13 +1100,13 @@ export default function GestureCalibrationPanel({
         {analysis.gestures.length === 0
           ? <p className={styles.messageWarning}>No complete gesture samples were detected yet.</p>
           : <details className={styles.captureDetails}>
-            <summary>View captured patterns ({analysis.gestures.length})</summary>
+            <summary>{quickSuggested ? "View suggested patterns" : `View captured patterns (${analysis.gestures.length})`}</summary>
             <div className={styles.tableWrap}>
               <table className={styles.table}>
                 <thead><tr><th>Requested taps</th><th>Actual event sequence</th><th>Capture</th></tr></thead>
                 <tbody>
                   {analysis.gestures.map((gesture) => <tr key={`${gesture.taps}-${gesture.sig}`}>
-                    <td>{gesture.taps} tap{gesture.taps === 1 ? "" : "s"}</td>
+                    <td>{gesture.taps} press{gesture.taps === 1 ? "" : "es"}</td>
                     <td>{humanize(gesture.sig)}</td>
                     <td><span className={styles.repeatable}>{gesture.total > 1 ? `${gesture.samples}/${gesture.total} matched` : "Captured once"}</span></td>
                   </tr>)}
@@ -937,7 +1159,7 @@ export default function GestureCalibrationPanel({
       </section>}
 
       {step === "verify" && <section className={styles.card} aria-labelledby="trigger-verify-title">
-        <h2 className={styles.cardTitle} id="trigger-verify-title" ref={stepHeadingRef} tabIndex={-1}>4 · Safety check</h2>
+        <h2 className={styles.cardTitle} id="trigger-verify-title" ref={stepHeadingRef} tabIndex={-1}>3 · Test setup</h2>
         <p className={styles.cardCopy}>Perform each assigned event pattern once. Kiki checks the exact event sequence for this action.</p>
         <div className={styles.verificationList}>
           {verifyActions.map((action, index) => {
@@ -962,6 +1184,7 @@ export default function GestureCalibrationPanel({
         {activeVerifyAction && <p className={styles.verifyPrompt}>Safety check {verifyActionIndex + 1}/{verifyActions.length}: perform <b>{ACTIONS.find((item) => item.id === activeVerifyAction)?.label}</b> once.</p>}
         {waiting && waitKind === "verify" ? <div className={styles.listening} role="status"><i className={styles.listenDot} /><i className={styles.listenDot} /><i className={styles.listenDot} />Listening…</div> : <button ref={setStepActionRef} className={styles.primaryButton} type="button" disabled={!practice || busy || !activeVerifyAction} onClick={() => void retryFailedVerification()}><ShieldCheck size={18} />Check {ACTIONS.find((item) => item.id === activeVerifyAction)?.label ?? "button"} pattern</button>}
         {verifyResult.startsWith("Expected ") && <button ref={setStepActionRef} className={`${styles.secondaryButton} ${styles.adjustAssignmentsButton}`} type="button" disabled={busy || waiting} onClick={() => setStep("review")}>Adjust event assignments</button>}
+        {quickSuggested && (noSignal || verifyResult.startsWith("Expected ")) && <button className={styles.secondaryButton} type="button" disabled={busy || waiting} onClick={rejectQuickRecommendation}>Not detecting it? Try another suggestion</button>}
         {noSignal && <p className={`${styles.message} ${styles.messageWarning}`} role="status"><AlertCircle size={17} />No signal arrived. Try again.</p>}
       </section>}
 
@@ -1002,6 +1225,7 @@ export default function GestureCalibrationPanel({
       {busy && <p className={styles.phoneSaved} role="status">Saving gesture profile…</p>}
 
       <div className={styles.footer}>
+        {step === "review" && quickSuggested && <button className={styles.secondaryButton} type="button" disabled={busy || quickLoading} onClick={rejectQuickRecommendation}>Not working · try another suggestion</button>}
         {(step === "preflight" || step === "warmup") && warmupSignature && <button ref={setStepActionRef} className={styles.primaryButton} type="button" disabled={!practice || busy} onClick={() => { setStep("calibrate"); setNoSignal(false); setMessage(""); }}>Continue</button>}
         {step === "review" && <>
           <button ref={setStepActionRef} className={styles.primaryButton} type="button" disabled={!practice || busy || !mappedReady || !validProfileName} onClick={() => void saveDraftForVerification()}><ShieldCheck size={18} />Continue to safety check</button>

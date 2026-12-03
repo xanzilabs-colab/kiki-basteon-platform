@@ -109,7 +109,7 @@ export default function TriggerLab({ requestedDeviceRef = "" }: { requestedDevic
         <p className={styles.practiceCopy}>
           {practice
             ? "No real alerts can be sent while you set up."
-            : "Start Practice before setup. Live alerts pause while Practice is on."}
+            : "Quick calibration starts safe Practice automatically. Live alerts pause while Practice is on."}
         </p>
         <div className={`${styles.buttonRow} ${styles.practiceActions}`}>
           <button className={styles.practiceChip} type="button" disabled={busy} onClick={() => void setPracticeMode(true)}>
