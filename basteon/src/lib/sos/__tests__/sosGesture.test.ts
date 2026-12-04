@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gestureReducer, medicalBubbleCenter, medicalBubblePosition, type GestureEvent, type GestureState } from "../sosGesture";
+import { gestureReducer, medicalBubbleCenter, medicalBubblePosition, sosHoldProgress, type GestureEvent, type GestureState } from "../sosGesture";
 
 const origin = { x: 10, y: 10 };
 const bubble = { x: 150, y: 10 };
@@ -32,6 +32,14 @@ describe("SOS gesture state machine", () => {
       { kind: "holdTimer" },
       { kind: "sosHoldTimer" },
     ])).toEqual({ phase: "done", type: "sos", via: "hold_sos" });
+  });
+
+  it("fills the SOS hold indicator from zero to complete over exactly two seconds", () => {
+    expect(sosHoldProgress(-100)).toBe(0);
+    expect(sosHoldProgress(0)).toBe(0);
+    expect(sosHoldProgress(1_000)).toBe(0.5);
+    expect(sosHoldProgress(2_000)).toBe(1);
+    expect(sosHoldProgress(2_500)).toBe(1);
   });
 
   it("enters the visible hold state while the SOS button remains pressed", () => {

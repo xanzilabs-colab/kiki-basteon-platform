@@ -6394,6 +6394,31 @@ body:has(.account-shell:not([data-theme="dark"])) {
   box-shadow: 0 4px 12px rgb(74 36 114 / 28%);
 }
 
+.account-shell .account-mobile-nav .account-mobile-sos.is-holding {
+  z-index: 20;
+  overflow: visible;
+  transform: scale(3);
+  transform-origin: center;
+  transition: transform 140ms ease-out, box-shadow 140ms ease-out;
+  box-shadow: 0 0 0 4px rgb(255 255 255 / 90%), 0 10px 28px rgb(74 36 114 / 55%);
+}
+
+.account-shell .account-mobile-nav .account-mobile-sos.is-holding .sos-hold-fill {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffd8df 0%, #ff8ea2 58%, #e74867 100%);
+  box-shadow: 0 0 16px rgb(255 190 202 / 90%);
+  transform-origin: center;
+  pointer-events: none;
+}
+
+.account-shell .account-mobile-nav .account-mobile-sos.is-holding > :not(.sos-hold-fill) {
+  position: relative;
+  z-index: 1;
+}
+
 .account-shell .account-mobile-nav .account-mobile-sos:hover {
   background: #35194F;
 }

@@ -26,6 +26,8 @@ export function SosActionButton({ className, title, children, onSelect }: Props)
   const gesture = useSosGesture(onSelect);
   const [coach, setCoach] = useState(false);
   const phase = gesture.state.phase;
+  const holding = phase === "holding";
+  const holdingForSos = holding && gesture.sosHoldEligible;
   const armed = gesture.state.phase === "holding" && gesture.state.armed;
   const prevPhase = useRef(phase);
   const prevArmed = useRef(armed);
@@ -79,7 +81,7 @@ export function SosActionButton({ className, title, children, onSelect }: Props)
 
       <button
         type="button"
-        className={className}
+        className={`${className}${holdingForSos ? " is-holding" : ""}`}
         title={title}
         aria-label="SOS. Press and hold for 2 seconds to open SOS confirmation. Hold and slide right to Medical. Keyboard activation opens SOS confirmation."
         style={{ touchAction: "none", userSelect: "none", WebkitTouchCallout: "none" }}
@@ -90,6 +92,11 @@ export function SosActionButton({ className, title, children, onSelect }: Props)
           if (event.detail === 0 && !gesture.isPointerActivationRecent()) onSelect("sos", "tap");
         }}
       >
+        {holdingForSos && <span
+          className="sos-hold-fill"
+          aria-hidden="true"
+          style={{ transform: `scale(${gesture.holdProgress})` }}
+        />}
         {children}
       </button>
 
@@ -128,7 +135,11 @@ export function SosActionButton({ className, title, children, onSelect }: Props)
               animation: "kikiCoachDrop 2.2s ease-in-out infinite",
             }}
           />
-          {phase === "holding" ? "Keep holding for SOS · slide right for Medical" : "Hold 2 seconds for SOS · slide right for Medical"}
+          {holdingForSos
+            ? `Keep holding for SOS · ${Math.max(0, 2 - Math.floor(gesture.holdProgress * 2))}s · slide right for Medical`
+            : holding
+              ? "Slide right for Medical"
+              : "Hold 2 seconds for SOS · slide right for Medical"}
         </span>
       )}
 

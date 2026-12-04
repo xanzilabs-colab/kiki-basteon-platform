@@ -9,6 +9,10 @@ export const MEDICAL_BUBBLE_SIZE_PX = 124;
 export const MEDICAL_BUBBLE_GAP_PX = 20;
 export const MEDICAL_SWIPE_MIN_PX = 48;
 
+export function sosHoldProgress(elapsedMs: number): number {
+  return Math.min(1, Math.max(0, elapsedMs / SOS_HOLD_MS));
+}
+
 export type Point = { x: number; y: number };
 export type GestureAnchor = Pick<DOMRect, "left" | "right" | "top" | "bottom" | "width" | "height">;
 
