@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Bell, ChevronLeft, ChevronRight, Footprints, Heart, HeartHandshake, Info,
-  LockKeyhole, MapPinned, MessageCircle, RefreshCw, ShieldCheck, ThumbsUp, Users
+  Bell, ChevronLeft, ChevronRight, Footprints, Heart, HeartHandshake,
+  LockKeyhole, MapPinned, MessageCircle, ShieldCheck, ThumbsUp, Users
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { evaluateInteractiveCommunityText } from "@/lib/communities/guardrails";
@@ -445,17 +445,28 @@ export default function CommunitiesHub({ initialSlug = null as string | null }) 
     } catch (e) { setError(errText(e)); }
   }
 
-  const headerAlias = feed?.pseudonym ?? activeCommunity?.pseudonym ?? "Your alias";
   const showSmartStrips = tab === "feed";
 
   return (
     <div className="communities-looply">
       <div className="app-viewport">
         <div className="app-shell">
-          <div className={`toast-banner${toast ? " show" : ""}`}>{toast || "Action saved"}</div><div className="looply-nav-section">
-            <div className="primary-pills no-scrollbar" role="tablist">
+          <div className={`toast-banner${toast ? " show" : ""}`}>{toast || "Action saved"}</div>
+          <div className="looply-nav-section">
+            <div className="primary-pills no-scrollbar" role="tablist" aria-label="Community sections">
               {(["feed", "discover", "guard", "create"] as const).map((t) => (
-                <button key={t} className={`primary-pill${tab === t ? " active" : ""}`} data-tab={t} onClick={() => setTab(t)}>{t === "feed" ? "Feed" : t === "discover" ? "Discover" : t === "guard" ? "Kiki Guard" : "Create"}</button>
+                <button
+                  key={t}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === t}
+                  aria-controls={tab === t ? `tab-${t}` : undefined}
+                  className={`primary-pill${tab === t ? " active" : ""}`}
+                  data-tab={t}
+                  onClick={() => setTab(t)}
+                >
+                  {t === "feed" ? "Feed" : t === "discover" ? "Discover" : t === "guard" ? "Kiki Guard" : "Create"}
+                </button>
               ))}
             </div>
 
@@ -484,7 +495,7 @@ export default function CommunitiesHub({ initialSlug = null as string | null }) 
             {loading ? <div className="section-pad"><div className="community-desc">Loading communities…</div></div> : null}
 
             {tab === "feed" && (
-              <section id="tab-feed" className="tab-panel active">
+              <section id="tab-feed" role="tabpanel" aria-label="Community feed" className="tab-panel active">
                 {activeCommunity && feed ? (
                   <>
                     {feed.welcomeRequired ? (
@@ -497,6 +508,26 @@ export default function CommunitiesHub({ initialSlug = null as string | null }) 
                       </div>
                     ) : (
                       <>
+                        {(feed.stories ?? []).length > 0 && (
+                          <section className="community-stories" aria-label="Community stories">
+                            <div className="community-stories-heading">Community stories</div>
+                            <div className="community-stories-rail no-scrollbar">
+                              {(feed.stories ?? []).map((story) => (
+                                <button
+                                  key={story.id}
+                                  type="button"
+                                  className="community-story"
+                                  onClick={() => setActiveStory(story)}
+                                  aria-label={`Read story: ${story.title}`}
+                                >
+                                  <span className="community-story-ring"><span>{story.emoji || "✨"}</span></span>
+                                  <span className="community-story-title">{story.title}</span>
+                                  <span className="community-story-byline">{story.byline}</span>
+                                </button>
+                              ))}
+                            </div>
+                          </section>
+                        )}
                         <div className="inline-composer-wrap">
                           <div className="inline-composer-trigger" onClick={() => { if (!composerOpen) setDraft(emptyDraft("post")); setComposerOpen((v) => !v); }}>
                             <div className="composer-placeholder-left">
@@ -617,7 +648,7 @@ export default function CommunitiesHub({ initialSlug = null as string | null }) 
             )}
 
             {tab === "discover" && (
-              <section id="tab-discover" className="tab-panel active section-pad">
+              <section id="tab-discover" role="tabpanel" aria-label="Discover communities" className="tab-panel active section-pad">
                 <div className="search-input-wrap">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
                   <input className="search-input" value={discoverQuery} onChange={(e) => setDiscoverQuery(e.target.value)} placeholder="Search communities..." />
@@ -648,7 +679,7 @@ export default function CommunitiesHub({ initialSlug = null as string | null }) 
             )}
 
             {tab === "guard" && (
-              <section id="tab-guard" className="tab-panel active section-pad">
+              <section id="tab-guard" role="tabpanel" aria-label="Kiki Guard" className="tab-panel active section-pad">
                 <div className="guard-hero">
                   <div className="guard-shield-icon"><ShieldCheck size={22} /></div>
                   <div>
@@ -687,7 +718,7 @@ export default function CommunitiesHub({ initialSlug = null as string | null }) 
             )}
 
             {tab === "create" && (
-              <section id="tab-create" className="tab-panel active section-pad">
+              <section id="tab-create" role="tabpanel" aria-label="Create a community" className="tab-panel active section-pad">
                 <h3 className="post-title" style={{ marginBottom: 16, fontSize: 18 }}>Create a community</h3>
                 <div className="form-group">
                   <label className="form-label">Community name</label>
@@ -716,7 +747,8 @@ export default function CommunitiesHub({ initialSlug = null as string | null }) 
                 <button type="button" className="pill-btn-primary full-width" onClick={() => void createCommunity()} disabled={!createDraft.name.trim() || !createDraft.description.trim() || !createDraft.scope.trim()}>Run Kiki Guard &amp; Create</button>
               </section>
             )}
-          </main><div className={`drawer-backdrop${replyFor ? " open" : ""}`} onClick={(e) => { if (e.target === e.currentTarget) setReplyFor(null); }}>
+          </main>
+          <div className={`drawer-backdrop${replyFor ? " open" : ""}`} onClick={(e) => { if (e.target === e.currentTarget) setReplyFor(null); }}>
             <div className="reply-drawer" onClick={(e) => e.stopPropagation()}>
               <div className="drawer-handle"></div>
               <div className="drawer-header">

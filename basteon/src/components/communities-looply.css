@@ -9,7 +9,7 @@
        CSS Variables & Looply Editorial Design Tokens
        ========================================================================== */
 
-.communities-looply :root-like, .communities-looply * {
+.communities-looply {
       --bg-page: #F2F2F7;
       --bg-app: #FFFFFF;
       --bg-subtle: #F7F7F9;
@@ -38,12 +38,7 @@
       --font-display: 'Plus Jakarta Sans', 'Inter', sans-serif;
     }
 
-/* * scoped */
-.communities-looply :root-like, /* base reset scoped above */
-
-/* html, body scoped */
-.communities-looply :root-like, .communities-looply * {
-      height: 100%;
+.communities-looply {
       font-family: var(--font-sans);
       background-color: var(--bg-page);
       color: var(--text-body);
@@ -1750,4 +1745,250 @@
     .account-shell .communities-flush-header.appbar {
       margin-bottom: 0 !important;
       border-bottom: 0 !important;
+    }
+
+    /* Reference-inspired community shell: neutral surfaces, blue actions, and warm accents. */
+    .communities-looply {
+      --bg-page: #F5F6F7;
+      --bg-app: #FFFFFF;
+      --bg-subtle: #F0F2F5;
+      --bg-pill: #F0F2F5;
+      --border-hairline: #E4E6EB;
+      --border-input: #DADDE1;
+      --text-primary: #050505;
+      --text-body: #1C1E21;
+      --text-secondary: #65676B;
+      --text-muted: #8A8D91;
+      --kiki-purple: #1877F2;
+      --kiki-purple-light: #E7F3FF;
+      --kiki-purple-hover: #166FE5;
+      --looply-pink: #D62976;
+      --looply-blue: #1877F2;
+      --radius-card: 14px;
+      --ig-gradient: linear-gradient(45deg, #FEDA75 0%, #FA7E1E 25%, #D62976 55%, #962FBF 78%, #4F5BD5 100%);
+      background: var(--bg-page);
+    }
+
+    .communities-looply .primary-pill:focus-visible,
+    .communities-looply .space-pill:focus-visible,
+    .communities-looply .filter-chip:focus-visible,
+    .communities-looply .nav-item:focus-visible,
+    .communities-looply .kiki-center-fab:focus-visible,
+    .communities-looply .community-story:focus-visible {
+      outline: 3px solid rgba(24, 119, 242, 0.4);
+      outline-offset: 2px;
+    }
+
+    .communities-looply .looply-nav-section {
+      padding: 0 !important;
+      background: #FFFFFF;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .communities-looply .primary-pills {
+      gap: 0;
+      padding: 0 8px;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .communities-looply .primary-pill {
+      position: relative;
+      padding: 12px 16px;
+      border-radius: 0;
+      color: var(--text-secondary);
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .communities-looply .primary-pill.active {
+      color: #D62976;
+      background: transparent;
+      box-shadow: none;
+    }
+
+    .communities-looply .primary-pill.active::after {
+      content: "";
+      position: absolute;
+      right: 16px;
+      bottom: 0;
+      left: 16px;
+      height: 3px;
+      border-radius: 3px 3px 0 0;
+      background: var(--ig-gradient);
+    }
+
+    .communities-looply .secondary-strip,
+    .communities-looply .category-strip {
+      gap: 8px;
+      margin: 0;
+      padding: 9px 16px;
+    }
+
+    .communities-looply .secondary-strip {
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .communities-looply .space-pill {
+      padding: 6px 12px;
+      color: var(--text-body);
+      border-color: var(--border-hairline);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .communities-looply .space-pill.active {
+      color: #FFFFFF;
+      background: #050505;
+      border-color: #050505;
+    }
+
+    .communities-looply .filter-chip {
+      padding: 6px 13px;
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+    }
+
+    .communities-looply .filter-chip.active {
+      background: #050505;
+      color: #FFFFFF;
+    }
+
+    .communities-looply .app-content {
+      background: var(--bg-page);
+      padding-bottom: 16px;
+    }
+
+    .communities-looply .community-stories {
+      padding: 14px 16px 12px;
+      background: #FFFFFF;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .communities-looply .community-stories-heading {
+      margin-bottom: 10px;
+      color: var(--text-primary);
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .communities-looply .community-stories-rail {
+      display: flex;
+      gap: 14px;
+      overflow-x: auto;
+    }
+
+    .communities-looply .community-story {
+      width: 66px;
+      flex: 0 0 66px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      border: 0;
+      background: transparent;
+      color: var(--text-body);
+      cursor: pointer;
+    }
+
+    .communities-looply .community-story-ring {
+      width: 58px;
+      height: 58px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: var(--ig-gradient);
+    }
+
+    .communities-looply .community-story-ring > span {
+      width: 50px;
+      height: 50px;
+      display: grid;
+      place-items: center;
+      border: 2px solid #FFFFFF;
+      border-radius: 50%;
+      background: var(--bg-subtle);
+      font-size: 22px;
+    }
+
+    .communities-looply .community-story-title,
+    .communities-looply .community-story-byline {
+      width: 100%;
+      overflow: hidden;
+      text-align: center;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .communities-looply .community-story-title {
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .communities-looply .community-story-byline {
+      color: var(--text-muted);
+      font-size: 10px;
+    }
+
+    .communities-looply .inline-composer-wrap {
+      margin-bottom: 10px;
+      padding: 12px 16px !important;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .communities-looply .feed-post {
+      margin: 10px 12px;
+      padding: 16px !important;
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--radius-card);
+      background: #FFFFFF;
+    }
+
+    .communities-looply .section-pad {
+      padding: 16px !important;
+      background: #FFFFFF;
+    }
+
+    .communities-looply .community-row {
+      padding: 14px 0;
+    }
+
+    .communities-looply .community-icon-badge {
+      background: var(--ig-gradient);
+      box-shadow: 0 2px 6px rgba(150, 47, 191, 0.22);
+    }
+
+    .communities-looply .community-icon-badge.cool {
+      background: linear-gradient(135deg, #4F5BD5, #1877F2);
+    }
+
+    .communities-looply .community-icon-badge.warm {
+      background: linear-gradient(135deg, #FA7E1E, #D62976);
+    }
+
+    .communities-looply .guard-hero {
+      background: #F2FBF7;
+      border-color: #DCFCE7;
+    }
+
+    .communities-looply .form-input:focus,
+    .communities-looply .form-textarea:focus,
+    .communities-looply .composer-textarea:focus {
+      border-color: var(--kiki-purple);
+      box-shadow: 0 0 0 3px rgba(24, 119, 242, 0.1);
+    }
+
+    @media (min-width: 768px) {
+      .communities-looply .app-content {
+        background: var(--bg-page);
+      }
+
+      .communities-looply .feed-post {
+        max-width: 800px;
+        margin: 12px auto;
+      }
+
+      .communities-looply .inline-composer-wrap {
+        padding-right: max(16px, calc((100% - 800px) / 2)) !important;
+        padding-left: max(16px, calc((100% - 800px) / 2)) !important;
+      }
     }
