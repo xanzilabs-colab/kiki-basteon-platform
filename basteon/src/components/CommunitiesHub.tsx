@@ -7,6 +7,8 @@ import {
   LockKeyhole, MapPinned, MessageCircle, ShieldCheck, ThumbsUp, Users
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
+import { communityCacheKey, readDeviceCache, writeDeviceCache } from "@/lib/communities/deviceCache";
 import { evaluateInteractiveCommunityText } from "@/lib/communities/guardrails";
 import "./communities-looply.css";
 
@@ -191,7 +193,70 @@ function emptyDraft(type = "post") {
 
 function CommunityIcon({ iconKey, className }: { iconKey: string; className?: string }) {
   const Icon = iconFor[iconKey] ?? ShieldCheck;
-  return <Icon size={18} aria-hidden className={className} />;
+  return <Icon size={19} strokeWidth={2.25} aria-hidden className={className} />;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isCommunityList(value: unknown): value is Community[] {
+  return Array.isArray(value) && value.every((item) =>
+    isRecord(item)
+    && typeof item.id === "string"
+    && typeof item.slug === "string"
+    && typeof item.name === "string"
+    && typeof item.description === "string"
+    && typeof item.scope === "string"
+    && typeof item.iconKey === "string"
+    && typeof item.isSystem === "boolean"
+    && typeof item.isMember === "boolean",
+  );
+}
+
+function isCommunityFeed(value: unknown): value is Feed {
+  if (!isRecord(value) || typeof value.isMember !== "boolean" || !isRecord(value.community)) return false;
+  return typeof value.community.id === "string"
+    && typeof value.community.slug === "string"
+    && (value.posts === undefined || Array.isArray(value.posts));
+}
+
+function deviceStorage(): Pick<Storage, "getItem" | "setItem" | "removeItem"> | null {
+  try {
+    return typeof window === "undefined" ? null : window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function CommunityLoadingSkeleton({ variant }: { variant: "feed" | "communities" }) {
+  return (
+    <div className={`community-loading-state ${variant}`} role="status" aria-label={variant === "feed" ? "Loading community feed" : "Loading communities"}>
+      <div className="community-loading-heading">
+        <span className="community-loading-spinner" aria-hidden="true" />
+        <span>{variant === "feed" ? "Opening your community" : "Finding your communities"}</span>
+      </div>
+      {variant === "feed" ? (
+        <div className="community-feed-skeleton" aria-hidden="true">
+          <div className="community-skeleton-author"><span className="community-skeleton avatar" /><span className="community-skeleton name" /><span className="community-skeleton meta" /></div>
+          <span className="community-skeleton line wide" />
+          <span className="community-skeleton line medium" />
+          <span className="community-skeleton media" />
+          <div className="community-skeleton-actions"><span className="community-skeleton action" /><span className="community-skeleton action" /><span className="community-skeleton action" /></div>
+        </div>
+      ) : (
+        <div className="community-list-skeleton" aria-hidden="true">
+          {Array.from({ length: 3 }, (_, index) => (
+            <div className="community-row-skeleton" key={index}>
+              <span className="community-skeleton icon" />
+              <span className="community-skeleton copy" />
+              <span className="community-skeleton action" />
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export default function CommunitiesHub({ initialSlug = null as string | null }) {
@@ -202,6 +267,7 @@ export default function CommunitiesHub({ initialSlug = null as string | null }) 
   const [feed, setFeed] = useState<Feed | null>(null);
   const [loading, setLoading] = useState(true);
   const [feedLoading, setFeedLoading] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [group, setGroup] = useState("");
@@ -218,8 +284,21 @@ export default function CommunitiesHub({ initialSlug = null as string | null }) 
   const [replyText, setReplyText] = useState("");
   const [guardTest, setGuardTest] = useState("");
   const toastTimer = useRef<number | null>(null);
+  const cacheUserIdRef = useRef<string | null>(null);
+  const feedCacheKeyRef = useRef<string | null>(null);
+  const feedRequestRef = useRef(0);
+  const activeSyncsRef = useRef(0);
 
   const joined = useMemo(() => communities.filter((c) => c.isMember), [communities]);
+
+  const beginSync = useCallback(() => {
+    activeSyncsRef.current += 1;
+    setSyncing(true);
+  }, []);
+  const endSync = useCallback(() => {
+    activeSyncsRef.current = Math.max(0, activeSyncsRef.current - 1);
+    setSyncing(activeSyncsRef.current > 0);
+  }, []);
 
   function showToast(message: string) {
     setToast(message);
@@ -235,20 +314,48 @@ export default function CommunitiesHub({ initialSlug = null as string | null }) 
   useEffect(() => { if (initialSlug) setActiveSlug(initialSlug); }, [initialSlug]);
 
   const loadCommunities = useCallback(async () => {
-    const data = await json<{ communities: Community[] }>("/api/communities");
-    setCommunities(data.communities ?? []);
-    return data.communities ?? [];
-  }, []);
+    beginSync();
+    try {
+      const data = await json<{ communities: Community[] }>("/api/communities");
+      setCommunities(data.communities ?? []);
+      return data.communities ?? [];
+    } finally {
+      endSync();
+    }
+  }, [beginSync, endSync]);
 
   const loadFeed = useCallback(async (slug: string, nextGroup = group) => {
-    setFeedLoading(true);
+    const requestId = ++feedRequestRef.current;
+    const userId = cacheUserIdRef.current;
+    const resource = `feed:${slug}:${nextGroup || "all"}`;
+    const cacheKey = userId ? communityCacheKey(userId, resource) : null;
+    const storage = deviceStorage();
+    const cachedFeed = cacheKey && storage
+      ? readDeviceCache(storage, cacheKey, isCommunityFeed)
+      : null;
+    feedCacheKeyRef.current = cacheKey;
+    if (cachedFeed) {
+      setFeed(cachedFeed);
+      setFeedLoading(false);
+    } else {
+      setFeed(null);
+      setFeedLoading(true);
+    }
+
+    beginSync();
     try {
       const qs = nextGroup ? `?group=${encodeURIComponent(nextGroup)}` : "";
-      const data = await json<Feed>(`/api/communities/${slug}/feed${qs}`);
-      setFeed(data);
-      if (data.pseudonym) setCommunities((prev) => prev.map((c) => c.slug === slug ? { ...c, pseudonym: data.pseudonym ?? c.pseudonym } : c));
-    } finally { setFeedLoading(false); }
-  }, [group]);
+      const data = await json<Feed>(`/api/communities/${encodeURIComponent(slug)}/feed${qs}`);
+      if (requestId === feedRequestRef.current) {
+        setFeed(data);
+        if (data.pseudonym) setCommunities((prev) => prev.map((c) => c.slug === slug ? { ...c, pseudonym: data.pseudonym ?? c.pseudonym } : c));
+      }
+      return data;
+    } finally {
+      if (requestId === feedRequestRef.current) setFeedLoading(false);
+      endSync();
+    }
+  }, [beginSync, endSync, group]);
 
   const loadGuard = useCallback(async () => {
     try {
@@ -258,15 +365,56 @@ export default function CommunitiesHub({ initialSlug = null as string | null }) 
   }, []);
 
   useEffect(() => {
+    const userId = cacheUserIdRef.current;
+    const storage = deviceStorage();
+    if (!userId || !storage) return;
+    const saved = writeDeviceCache(storage, communityCacheKey(userId, "communities"), communities);
+    if (!saved) console.warn("Could not save the community list to this device.");
+  }, [communities]);
+
+  useEffect(() => {
+    const key = feedCacheKeyRef.current;
+    const storage = deviceStorage();
+    if (!key || !feed || !storage) return;
+    const saved = writeDeviceCache(storage, key, feed);
+    if (!saved) console.warn("Could not save the community feed to this device.");
+  }, [feed]);
+
+  useEffect(() => {
     (async () => {
-      setLoading(true); setError(null);
+      setLoading(true);
+      setError(null);
       try {
-        const list = await loadCommunities();
+        const { data: { session } } = await createClient().auth.getSession();
+        const userId = session?.user.id ?? null;
+        cacheUserIdRef.current = userId;
+        const storage = deviceStorage();
+        const cachedCommunities = userId && storage
+          ? readDeviceCache(storage, communityCacheKey(userId, "communities"), isCommunityList)
+          : null;
+        if (cachedCommunities) {
+          setCommunities(cachedCommunities);
+          setLoading(false);
+        }
+
+        const communityRefresh = loadCommunities();
+        const list = cachedCommunities ?? await communityRefresh;
+        setLoading(false);
         const chosen = (initialSlug && list.find((c) => c.slug === initialSlug)?.slug) || list.find((c) => c.isMember)?.slug || list[0]?.slug || null;
-        if (chosen) { setActiveSlug(chosen); await loadFeed(chosen, ""); }
-        await loadGuard();
-      } catch (e) { setError(errText(e)); }
-      finally { setLoading(false); }
+        const refreshes: Promise<unknown>[] = [communityRefresh];
+        if (chosen) {
+          setActiveSlug(chosen);
+          refreshes.push(loadFeed(chosen, ""));
+        }
+        void loadGuard();
+        const results = await Promise.allSettled(refreshes);
+        const failed = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
+        if (failed) setError(errText(failed.reason));
+      } catch (e) {
+        setError(errText(e));
+      } finally {
+        setLoading(false);
+      }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -492,10 +640,10 @@ export default function CommunitiesHub({ initialSlug = null as string | null }) 
   }
 
   const showSmartStrips = tab === "feed";
-  const isDemoFeed = Boolean(feed && !(feed.posts ?? []).length);
-  const displayedPosts = isDemoFeed
-    ? demoPosts.filter((post) => !group || post.categoryGroup === group)
-    : feed?.posts ?? [];
+  const displayedPosts = [
+    ...demoPosts.filter((post) => !group || post.categoryGroup === group),
+    ...(feed?.posts ?? []),
+  ];
 
   return (
     <div className="communities-looply">
@@ -542,7 +690,12 @@ export default function CommunitiesHub({ initialSlug = null as string | null }) 
           <main className="app-content" id="mainScroll">
             {error ? <div className="section-pad"><div className="guard-status-banner warning" role="alert">{error}</div></div> : null}
             {notice ? <div className="section-pad" style={{ paddingBottom: 0 }}><div className="guard-status-banner">{notice}</div></div> : null}
-            {loading ? <div className="section-pad"><div className="community-desc">Loading communities…</div></div> : null}
+            {syncing && !loading ? (
+              <div className="community-sync-indicator" role="status" aria-live="polite">
+                <span className="community-sync-spinner" aria-hidden="true" />
+                Updating saved community data
+              </div>
+            ) : null}
 
             {tab === "feed" && (
               <section id="tab-feed" role="tabpanel" aria-label="Community feed" className="tab-panel active">
@@ -687,7 +840,7 @@ export default function CommunitiesHub({ initialSlug = null as string | null }) 
                         </div>
 
                         <div id="feedList">
-                          {feedLoading ? <div className="section-pad"><div className="community-desc">Loading feed…</div></div> : null}
+                          {feedLoading ? <CommunityLoadingSkeleton variant="feed" /> : null}
                           {displayedPosts.map((post) => (
                             <LooplyPostCard
                               key={post.id}
@@ -706,7 +859,11 @@ export default function CommunitiesHub({ initialSlug = null as string | null }) 
                       </>
                     )}
                   </>
-                ) : (!loading ? <div className="section-pad"><p className="community-desc">Join a community to see its feed.</p></div> : null)}
+                ) : (loading || feedLoading
+                  ? <CommunityLoadingSkeleton variant={feedLoading ? "feed" : "communities"} />
+                  : activeCommunity
+                    ? <div className="section-pad"><p className="community-desc">This feed is unavailable right now.</p><button type="button" className="pill-btn-primary" onClick={() => void loadFeed(activeCommunity.slug, group)}>Try again</button></div>
+                    : <div className="section-pad"><p className="community-desc">Join a community to see its feed.</p></div>)}
               </section>
             )}
 
@@ -717,6 +874,14 @@ export default function CommunitiesHub({ initialSlug = null as string | null }) 
                   <input className="search-input" value={discoverQuery} onChange={(e) => setDiscoverQuery(e.target.value)} placeholder="Search communities..." />
                 </div>
                 <div id="communityList">
+                  {loading && !communities.length ? <CommunityLoadingSkeleton variant="communities" /> : null}
+                  {!loading && !error && !discoverList.length ? (
+                    <div className="community-empty-state">
+                      <span className="community-empty-icon"><Users size={20} aria-hidden="true" /></span>
+                      <strong>{discoverQuery.trim() ? "No communities match" : "No communities yet"}</strong>
+                      <span>{discoverQuery.trim() ? "Try a different search." : "Check back soon for communities to join."}</span>
+                    </div>
+                  ) : null}
                   {discoverList.map((c) => (
                     <div key={c.id} className="community-row">
                       <div className="community-row-left">

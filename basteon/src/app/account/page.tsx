@@ -354,8 +354,17 @@ export default function AccountPage() {
         <span><strong>My Buddies</strong><small>{buddyLocationError ? "Location sharing unavailable" : buddyLocations.length ? `${buddyLocations.length} sharing live` : "No one sharing live right now"}</small></span>
         <ChevronRight size={17} aria-hidden="true" />
       </Link>}
-      <span className={`kiki-explore-status${activeSos ? " is-alert" : communityReports.length ? " has-reports" : ""}`} title={activeSos ? activeAlertStatus(activeSos) : undefined}>
-        {activeSos ? activeAlertStatus(activeSos) : communityLoading ? "Updating nearby" : communityError ? "Community unavailable" : communityReports.length ? reportCountLabel : "No reports nearby"}
+      <span
+        className={`kiki-explore-status${activeSos ? " is-alert" : communityReports.length ? " has-reports" : ""}`}
+        title={activeSos ? activeAlertStatus(activeSos) : communityReports.length ? reportCountLabel : undefined}
+        aria-label={activeSos ? activeAlertStatus(activeSos) : communityLoading ? "Updating nearby reports" : communityError ? "Community reports unavailable" : communityReports.length ? reportCountLabel : "No reports nearby"}
+      >
+        {activeSos ? activeAlertStatus(activeSos) : communityLoading ? "Updating" : communityError ? "Unavailable" : communityReports.length ? (
+          <>
+            <strong>{communityReports.length}</strong>
+            <span>nearby</span>
+          </>
+        ) : "No reports"}
       </span>
       <NotificationBell mapOverlay />
     </div>}

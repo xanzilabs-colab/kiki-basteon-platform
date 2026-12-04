@@ -2685,3 +2685,248 @@
         border-left: 1px solid var(--divider-light);
       }
     }
+
+    .communities-looply {
+      --accent: #51257D;
+      --accent-hover: #411C66;
+      --accent-tint: #F3ECF9;
+      --kiki-purple: #51257D;
+      --kiki-purple-light: #F3ECF9;
+      --kiki-purple-hover: #411C66;
+    }
+
+    .communities-looply .pill-btn-primary {
+      background: var(--kiki-purple);
+    }
+
+    .communities-looply .pill-btn-primary:hover {
+      background: var(--kiki-purple-hover);
+    }
+
+    .communities-looply .join-pill-btn {
+      border: 1px solid #E4D9EF;
+      background: var(--kiki-purple-light);
+      color: var(--kiki-purple);
+    }
+
+    .communities-looply .join-pill-btn:hover {
+      border-color: var(--kiki-purple);
+      background: #E9DDF3;
+    }
+
+    .communities-looply .join-pill-btn.joined {
+      border-color: var(--kiki-purple);
+      background: var(--kiki-purple);
+      color: #FFFFFF;
+    }
+
+    .communities-looply .community-icon-badge,
+    .communities-looply .community-icon-badge.cool,
+    .communities-looply .community-icon-badge.warm {
+      border: 1px solid #E7DDF0;
+      background: #F6F1F9;
+      color: #51257D;
+      box-shadow: none;
+    }
+
+    .communities-looply .community-icon-badge svg {
+      color: #51257D;
+      stroke-width: 2.4;
+    }
+
+    .communities-looply .icon-choice.selected {
+      border-color: var(--kiki-purple);
+      background: var(--kiki-purple-light);
+      color: var(--kiki-purple);
+    }
+
+    .communities-looply .community-sync-indicator {
+      min-height: 34px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 16px;
+      border-bottom: 1px solid var(--divider-light);
+      background: #FFFFFF;
+      color: var(--text-secondary);
+      font-size: 12px;
+    }
+
+    .communities-looply .community-sync-spinner,
+    .communities-looply .community-loading-spinner {
+      width: 15px;
+      height: 15px;
+      flex: 0 0 15px;
+      border: 2px solid #E7DDF0;
+      border-top-color: var(--kiki-purple);
+      border-radius: 50%;
+      animation: community-spin 0.8s linear infinite;
+    }
+
+    .communities-looply .community-loading-state {
+      display: grid;
+      gap: 14px;
+      margin: 16px;
+      padding: 16px;
+      border: 1px solid var(--divider-light);
+      border-radius: var(--radius-card);
+      background: #FFFFFF;
+    }
+
+    .communities-looply .community-loading-heading {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .communities-looply .community-list-skeleton {
+      display: grid;
+      gap: 14px;
+    }
+
+    .communities-looply .community-row-skeleton {
+      min-height: 56px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--divider-light);
+    }
+
+    .communities-looply .community-row-skeleton:last-child {
+      padding-bottom: 0;
+      border-bottom: 0;
+    }
+
+    .communities-looply .community-skeleton {
+      display: block;
+      overflow: hidden;
+      background: linear-gradient(90deg, #F0F2F5 25%, #F8F9FA 45%, #F0F2F5 65%);
+      background-size: 250% 100%;
+      animation: community-shimmer 1.4s ease-in-out infinite;
+    }
+
+    .communities-looply .community-skeleton.icon {
+      width: 44px;
+      height: 44px;
+      flex: 0 0 44px;
+      border-radius: 13px;
+    }
+
+    .communities-looply .community-skeleton.copy {
+      width: min(58%, 260px);
+      height: 34px;
+      border-radius: 7px;
+    }
+
+    .communities-looply .community-skeleton.action {
+      width: 62px;
+      height: 30px;
+      flex: 0 0 62px;
+      margin-left: auto;
+      border-radius: var(--radius-pill);
+    }
+
+    .communities-looply .community-feed-skeleton {
+      display: grid;
+      gap: 10px;
+    }
+
+    .communities-looply .community-skeleton-author {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 2px;
+    }
+
+    .communities-looply .community-skeleton.avatar {
+      width: 38px;
+      height: 38px;
+      flex: 0 0 38px;
+      border-radius: 50%;
+    }
+
+    .communities-looply .community-skeleton.name {
+      width: 118px;
+      height: 12px;
+      border-radius: 6px;
+    }
+
+    .communities-looply .community-skeleton.meta {
+      width: 50px;
+      height: 10px;
+      margin-left: auto;
+      border-radius: 6px;
+    }
+
+    .communities-looply .community-skeleton.line {
+      height: 11px;
+      border-radius: 6px;
+    }
+
+    .communities-looply .community-skeleton.line.wide {
+      width: 88%;
+    }
+
+    .communities-looply .community-skeleton.line.medium {
+      width: 64%;
+    }
+
+    .communities-looply .community-skeleton.media {
+      width: 100%;
+      height: 180px;
+      margin-top: 2px;
+      border-radius: var(--radius-img);
+    }
+
+    .communities-looply .community-skeleton-actions {
+      display: flex;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--divider-light);
+    }
+
+    .communities-looply .community-empty-state {
+      display: grid;
+      justify-items: center;
+      gap: 8px;
+      padding: 36px 20px;
+      color: var(--text-secondary);
+      text-align: center;
+      font-size: 13px;
+    }
+
+    .communities-looply .community-empty-state strong {
+      color: var(--text-primary);
+      font-size: 15px;
+    }
+
+    .communities-looply .community-empty-icon {
+      width: 44px;
+      height: 44px;
+      display: grid;
+      place-items: center;
+      margin-bottom: 2px;
+      border-radius: 50%;
+      background: var(--kiki-purple-light);
+      color: var(--kiki-purple);
+    }
+
+    @keyframes community-spin {
+      to { transform: rotate(360deg); }
+    }
+
+    @keyframes community-shimmer {
+      to { background-position: -250% 0; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .communities-looply .community-sync-spinner,
+      .communities-looply .community-loading-spinner,
+      .communities-looply .community-skeleton {
+        animation: none;
+      }
+    }
