@@ -24,6 +24,7 @@ type FeedComment = {
 };
 type Post = {
   id: string; type: string; categoryGroup: string; authorAlias: string; authorEmoji?: string | null; isKiki: boolean;
+  isDemo?: boolean;
   title?: string | null; body: string; config: Record<string, any>; createdAt: string; endsAt?: string | null; closed?: boolean;
   comments?: FeedComment[]; topAnswers?: FeedComment[]; recentReplies?: FeedComment[]; myComment?: FeedComment | null;
   reactions: { support: number; thanks: number; care: number; mine: string[] };
@@ -39,23 +40,61 @@ type GuardPreview = { placeholder?: string; redacted: boolean; refused: boolean;
 const iconFor: Record<string, LucideIcon> = {
   shield: ShieldCheck, "heart-handshake": HeartHandshake, users: Users, footprints: Footprints, "map-pin": MapPinned,
 };
-const typeMeta: Record<string, { label: string; emoji: string; group: string }> = {
-  post: { label: "Post", emoji: "💬", group: "general" },
-  carousel: { label: "Carousel", emoji: "🖼️", group: "carousel" },
-  poll: { label: "Poll", emoji: "📊", group: "vote" },
-  tt: { label: "This/That", emoji: "⚖️", group: "vote" },
-  slider: { label: "Slider", emoji: "🎚️", group: "vote" },
-  fill: { label: "Fill blank", emoji: "✍️", group: "prompts" },
-  cap: { label: "Caption", emoji: "📸", group: "prompts" },
-  hot: { label: "Hot take", emoji: "🔥", group: "prompts" },
-  quiz: { label: "Quiz", emoji: "🧠", group: "games" },
-  mf: { label: "Myth/Fact", emoji: "✅", group: "games" },
-  hunt: { label: "Hunt", emoji: "🔍", group: "games" },
-  chal: { label: "Challenge", emoji: "🏆", group: "games" },
-  ama: { label: "AMA", emoji: "❓", group: "cocreate" },
-  decide: { label: "Decide", emoji: "🗳️", group: "cocreate" },
-  path: { label: "Path", emoji: "🧭", group: "cocreate" },
+const typeMeta: Record<string, { label: string; group: string }> = {
+  post: { label: "Post", group: "general" },
+  carousel: { label: "Carousel", group: "carousel" },
+  poll: { label: "Poll", group: "vote" },
+  tt: { label: "This / That", group: "vote" },
+  slider: { label: "Slider", group: "vote" },
+  fill: { label: "Fill blank", group: "prompts" },
+  cap: { label: "Caption", group: "prompts" },
+  hot: { label: "Hot take", group: "prompts" },
+  quiz: { label: "Quiz", group: "games" },
+  mf: { label: "Myth / Fact", group: "games" },
+  hunt: { label: "Hunt", group: "games" },
+  chal: { label: "Challenge", group: "games" },
+  ama: { label: "AMA", group: "cocreate" },
+  decide: { label: "Crowd decision", group: "cocreate" },
+  path: { label: "Choose your path", group: "cocreate" },
 };
+const composerShortcuts = [
+  { type: "post", label: "Image", icon: "+", className: "ts-img" },
+  { type: "poll", label: "Poll", icon: "?", className: "ts-poll" },
+  { type: "tt", label: "This / That", icon: "⇄", className: "ts-that" },
+  { type: "slider", label: "Slider", icon: "↔", className: "ts-slider" },
+  { type: "fill", label: "Fill Blank", icon: "_", className: "ts-blank" },
+  { type: "cap", label: "Caption", icon: "Aa", className: "ts-caption" },
+];
+const demoCreatedAt = new Date().toISOString();
+const demoPosts: Post[] = [
+  {
+    id: "demo-evening-carousel", type: "carousel", categoryGroup: "carousel", authorAlias: "Kiki Editorial", isKiki: true, isDemo: true,
+    title: "3-Step Evening Commute Checklist", body: "Swipe through each image for a quick reminder.", config: {}, createdAt: demoCreatedAt,
+    reactions: { support: 0, thanks: 0, care: 0, mine: [] }, helpful: { count: 0, mine: false }, comments: [],
+    media: [
+      { id: "demo-commute-1", position: 0, url: "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=960&q=80", width: 960, height: 600, caption: "Share your plan with someone you trust.", altText: "Person checking a phone before a journey" },
+      { id: "demo-commute-2", position: 1, url: "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=960&q=80", width: 960, height: 600, caption: "Choose a well-lit route when you can.", altText: "Open outdoor walkway in daylight" },
+      { id: "demo-commute-3", position: 2, url: "https://images.unsplash.com/photo-1529333166437-7750a6dd5a70?auto=format&fit=crop&w=960&q=80", width: 960, height: 600, caption: "Send a quick arrival check-in.", altText: "Friends walking together outdoors" },
+    ],
+  },
+  {
+    id: "demo-checkin-poll", type: "poll", categoryGroup: "vote", authorAlias: "Kiki Community", isKiki: true, isDemo: true,
+    title: "Which check-in habit feels easiest to keep?", body: "Pick one. You can change your vote later.", config: {}, createdAt: demoCreatedAt,
+    reactions: { support: 0, thanks: 0, care: 0, mine: [] }, helpful: { count: 0, mine: false }, comments: [],
+    media: [{ id: "demo-checkin-image", position: 0, url: "https://images.unsplash.com/photo-1500534623283-312aade485b7?auto=format&fit=crop&w=960&q=80", width: 960, height: 600, caption: "", altText: "Person walking along a quiet path" }],
+    options: [
+      { id: "demo-checkin-text", position: 0, label: "Quick text before leaving", subLabel: "Simple and fast", count: 0 },
+      { id: "demo-checkin-arrival", position: 1, label: "Share arrival time", subLabel: "Good for routines", count: 0 },
+      { id: "demo-checkin-home", position: 2, label: "Check in when I arrive", subLabel: "Low effort", count: 0 },
+    ],
+  },
+  {
+    id: "demo-caption-post", type: "cap", categoryGroup: "prompts", authorAlias: "Kiki Community", isKiki: true, isDemo: true,
+    title: "Caption this moment", body: "What would you call this little win?", config: {}, createdAt: demoCreatedAt,
+    reactions: { support: 0, thanks: 0, care: 0, mine: [] }, helpful: { count: 0, mine: false }, comments: [],
+    media: [{ id: "demo-caption-image", position: 0, url: "https://images.unsplash.com/photo-1529156069898-49953e39b3ac?auto=format&fit=crop&w=960&q=80", width: 960, height: 600, caption: "", altText: "Friends sharing a moment outdoors" }],
+  },
+];
 const groups = [
   { id: "", label: "All" }, { id: "general", label: "Posts" }, { id: "carousel", label: "Carousels" },
   { id: "vote", label: "Votes" }, { id: "prompts", label: "Prompts" }, { id: "games", label: "Games" }, { id: "cocreate", label: "Co-create" },
@@ -92,6 +131,13 @@ function fmtTime(iso?: string | null) {
   const days = Math.floor(hrs / 24);
   if (days < 7) return `${days}d ago`;
   return d.toLocaleDateString();
+}
+function initials(value: string) {
+  const words = value.trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return "K";
+  return words.length > 1
+    ? `${words[0]![0]}${words[words.length - 1]![0]}`.toUpperCase()
+    : words[0]!.slice(0, 2).toUpperCase();
 }
 function pct(count: number, total: number) { return total > 0 ? Math.round((count / total) * 100) : 0; }
 function uid() { return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`; }
@@ -446,6 +492,10 @@ export default function CommunitiesHub({ initialSlug = null as string | null }) 
   }
 
   const showSmartStrips = tab === "feed";
+  const isDemoFeed = Boolean(feed && !(feed.posts ?? []).length);
+  const displayedPosts = isDemoFeed
+    ? demoPosts.filter((post) => !group || post.categoryGroup === group)
+    : feed?.posts ?? [];
 
   return (
     <div className="communities-looply">
@@ -474,10 +524,10 @@ export default function CommunitiesHub({ initialSlug = null as string | null }) 
               <div id="feedSmartStrips">
                 <div className="secondary-strip no-scrollbar">
                   {joined.map((c) => (
-                    <button key={c.id} className={`space-pill${c.slug === activeSlug ? " active" : ""}`} onClick={() => void openCommunity(c.slug)}>{c.isSystem ? "🛡️" : "💠"} {c.name}</button>
+                    <button key={c.id} className={`space-pill${c.slug === activeSlug ? " active" : ""}`} onClick={() => void openCommunity(c.slug)}>{c.name}</button>
                   ))}
                   {!joined.length && communities.slice(0, 1).map((c) => (
-                    <button key={c.id} className={`space-pill${c.slug === activeSlug ? " active" : ""}`} onClick={() => void openCommunity(c.slug)}>🛡️ {c.name}</button>
+                    <button key={c.id} className={`space-pill${c.slug === activeSlug ? " active" : ""}`} onClick={() => void openCommunity(c.slug)}>{c.name}</button>
                   ))}
                 </div>
                 <div className="category-strip no-scrollbar">
@@ -508,37 +558,50 @@ export default function CommunitiesHub({ initialSlug = null as string | null }) 
                       </div>
                     ) : (
                       <>
-                        {(feed.stories ?? []).length > 0 && (
-                          <section className="community-stories" aria-label="Community stories">
-                            <div className="community-stories-heading">Community stories</div>
-                            <div className="community-stories-rail no-scrollbar">
-                              {(feed.stories ?? []).map((story) => (
-                                <button
-                                  key={story.id}
-                                  type="button"
-                                  className="community-story"
-                                  onClick={() => setActiveStory(story)}
-                                  aria-label={`Read story: ${story.title}`}
-                                >
-                                  <span className="community-story-ring"><span>{story.emoji || "✨"}</span></span>
-                                  <span className="community-story-title">{story.title}</span>
-                                  <span className="community-story-byline">{story.byline}</span>
-                                </button>
-                              ))}
-                            </div>
-                          </section>
-                        )}
+                        <section className="story-rail" aria-label="Community stories">
+                          <div className="story-rail-scroll no-scrollbar">
+                            <button
+                              type="button"
+                              className="story-item add"
+                              onClick={() => { setDraft(emptyDraft("post")); setComposerOpen(true); }}
+                              aria-label="Create a community post"
+                            >
+                              <span className="story-ring"><span className="story-ring-inner add">+</span></span>
+                              <span className="story-label">Your story</span>
+                            </button>
+                            {(feed.stories ?? []).map((story) => (
+                              <button
+                                key={story.id}
+                                type="button"
+                                className="story-item"
+                                onClick={() => setActiveStory(story)}
+                                aria-label={`Read story: ${story.title}`}
+                              >
+                                <span className="story-ring"><span className="story-ring-inner">{initials(story.byline || story.title)}</span></span>
+                                <span className="story-label">{story.title}</span>
+                              </button>
+                            ))}
+                          </div>
+                        </section>
                         <div className="inline-composer-wrap">
-                          <div className="inline-composer-trigger" onClick={() => { if (!composerOpen) setDraft(emptyDraft("post")); setComposerOpen((v) => !v); }}>
+                          <button type="button" className="inline-composer-trigger" onClick={() => { if (!composerOpen) setDraft(emptyDraft("post")); setComposerOpen((v) => !v); }}>
                             <div className="composer-placeholder-left">
-                              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+                              <span className="composer-avatar">{initials(feed.pseudonym ?? "Kiki")}</span>
                               <span>Share something helpful...</span>
                             </div>
-                            <span style={{ fontSize: 12, fontWeight: 600, color: "var(--kiki-purple)" }}>Create</span>
-                          </div>
+                            <span className="composer-create-label">Create</span>
+                          </button>
                           <div className="composer-type-shortcuts no-scrollbar">
-                            {[["post","🖼️ Post"],["poll","📊 Poll"],["tt","⚖️ This/That"],["slider","🎚️ Slider"],["fill","✍️ Fill Blank"],["cap","📸 Caption"],["carousel","🖼️ Carousel"]].map(([t,l]) => (
-                              <button key={t} className="type-shortcut-btn" onClick={() => { setDraft(emptyDraft(t)); setComposerOpen(true); }}>{l}</button>
+                            {composerShortcuts.map((shortcut) => (
+                              <button
+                                key={shortcut.type}
+                                type="button"
+                                className={`type-shortcut-btn ${shortcut.className}`}
+                                onClick={() => { setDraft(emptyDraft(shortcut.type)); setComposerOpen(true); }}
+                              >
+                                <span className="icon" aria-hidden="true">{shortcut.icon}</span>
+                                {shortcut.label}
+                              </button>
                             ))}
                           </div>
 
@@ -551,7 +614,7 @@ export default function CommunitiesHub({ initialSlug = null as string | null }) 
                               <div className="composer-field-row">
                                 <label className="composer-field-label" htmlFor="postTypeSelect">Post type</label>
                                 <select id="postTypeSelect" className="post-type-select" value={draft.type} onChange={(e) => setDraft((d) => ({ ...emptyDraft(e.target.value), postId: d.postId }))}>
-                                  {createTypes.map((t) => <option key={t} value={t}>{typeMeta[t].emoji} {typeMeta[t].label}</option>)}
+                                  {createTypes.map((t) => <option key={t} value={t}>{typeMeta[t].label}</option>)}
                                 </select>
                               </div>
                               {draft.type !== "post" && (
@@ -625,20 +688,20 @@ export default function CommunitiesHub({ initialSlug = null as string | null }) 
 
                         <div id="feedList">
                           {feedLoading ? <div className="section-pad"><div className="community-desc">Loading feed…</div></div> : null}
-                          {(feed.posts ?? []).map((post) => (
+                          {displayedPosts.map((post) => (
                             <LooplyPostCard
                               key={post.id}
                               post={post}
-                              onVote={(optionId) => void actOnPost(post.id, { action: "vote", optionId })}
-                              onRate={(value) => void actOnPost(post.id, { action: "rate", value })}
-                              onChallenge={(mode) => void actOnPost(post.id, { action: "challenge", mode })}
-                              onHunt={(x, y) => void actOnPost(post.id, { action: "hunt", x, y })}
-                              onPath={(endNode) => void actOnPost(post.id, { action: "path_finish", endNode })}
-                              onHelpful={() => void toggleLike(post.id, "helpful")}
+                              onVote={(optionId) => { if (!post.isDemo) void actOnPost(post.id, { action: "vote", optionId }); }}
+                              onRate={(value) => { if (!post.isDemo) void actOnPost(post.id, { action: "rate", value }); }}
+                              onChallenge={(mode) => { if (!post.isDemo) void actOnPost(post.id, { action: "challenge", mode }); }}
+                              onHunt={(x, y) => { if (!post.isDemo) void actOnPost(post.id, { action: "hunt", x, y }); }}
+                              onPath={(endNode) => { if (!post.isDemo) void actOnPost(post.id, { action: "path_finish", endNode }); }}
+                              onHelpful={() => { if (!post.isDemo) void toggleLike(post.id, "helpful"); }}
                               onOpenReply={() => { setReplyFor(post); setReplyText(""); }}
                             />
                           ))}
-                          {!feedLoading && !(feed.posts ?? []).length ? <div className="section-pad"><p className="community-desc">No posts in this view yet.</p></div> : null}
+                          {!feedLoading && !displayedPosts.length ? <div className="section-pad"><p className="community-desc">No posts in this view yet.</p></div> : null}
                         </div>
                       </>
                     )}
@@ -777,7 +840,7 @@ export default function CommunitiesHub({ initialSlug = null as string | null }) 
             <div className="drawer-backdrop open" onClick={() => setActiveStory(null)}>
               <div className="reply-drawer" onClick={(e) => e.stopPropagation()}>
                 <div className="drawer-handle"></div>
-                <div className="drawer-header"><span style={{ fontFamily: "var(--font-display)", fontSize: 14, fontWeight: 600 }}>{activeStory.emoji} {activeStory.title}</span><button type="button" className="post-more-btn" onClick={() => setActiveStory(null)}>✕</button></div>
+                <div className="drawer-header"><span style={{ fontFamily: "var(--font-display)", fontSize: 14, fontWeight: 600 }}>{activeStory.title}</span><button type="button" className="post-more-btn" onClick={() => setActiveStory(null)}>✕</button></div>
                 <div className="drawer-replies-list"><p className="community-subtitle"><strong>{activeStory.byline}</strong></p><p className="post-text">{activeStory.body}</p></div>
               </div>
             </div>
@@ -798,26 +861,62 @@ function LooplyPostCard(props: {
   onOpenReply: () => void;
 }) {
   const { post, onVote, onRate, onChallenge, onHunt, onPath, onHelpful, onOpenReply } = props;
-  const meta = typeMeta[post.type] ?? { label: post.type, emoji: "💬", group: "posts" };
+  const meta = typeMeta[post.type] ?? { label: post.type, group: "posts" };
   const helpfulCount = post.helpfulCount ?? post.helpful?.count ?? 0;
   const helpfulMine = post.iHelpful ?? post.helpful?.mine ?? false;
   const replyCount = (post.comments ?? []).length;
   const myVoteOptionId = (post.options ?? []).find((o) => o.mine)?.id || post.my?.vote || post.my?.optionId || "";
+  const [shareStatus, setShareStatus] = useState("");
+
+  async function copyPostLink() {
+    try {
+      const url = new URL(window.location.href);
+      url.hash = `post-${encodeURIComponent(post.id)}`;
+      await navigator.clipboard.writeText(url.toString());
+      setShareStatus("Post link copied.");
+    } catch {
+      setShareStatus("Could not copy the post link.");
+    }
+  }
 
   return (
-    <article className="feed-post">
+    <article className={`feed-post${post.isDemo ? " demo-post" : ""}`} id={`post-${post.id}`}>
       <div className="post-header">
         <div className="post-author-left">
-          <div className="post-avatar">{post.authorEmoji || (post.isKiki ? "🪶" : "🛡️")}</div>
+          <div className="post-avatar-ring">
+            <div className="post-avatar">{initials(post.authorAlias)}</div>
+          </div>
           <div className="post-author-meta">
             <div className="post-author-row">
               <span className="post-author-name">{post.authorAlias}</span>
+              {post.isKiki ? (
+                <span className="verified-badge" title="Verified Kiki post" aria-label="Verified Kiki post">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M12 2 14.8 4.4l3.7-.2 1.3 3.5 3 2.1-.9 3.6 1.3 3.5-2.8 2.4-1 3.5-3.6-.3-2.8 2.3-2.8-2.3-3.6.3-1-3.5-2.8-2.4 1.3-3.5-.9-3.6 3-2.1 1.3-3.5 3.7.2z" />
+                    <path d="m8.5 12.2 2.2 2.2 4.8-4.8" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </span>
+              ) : null}
             </div>
-            <div className="post-time-row"><span>{fmtTime(post.createdAt)}</span><span>·</span><span>{meta.group}</span></div>
+            <div className="post-time-row">
+              <span>{post.isDemo ? "Demo example" : fmtTime(post.createdAt)}</span>
+              {!post.isDemo ? <><span>·</span><span>{meta.group}</span></> : null}
+            </div>
           </div>
         </div>
         <div className="post-header-right">
-          <span className="post-type-pill">{meta.emoji} {meta.label}</span>
+          <span className="post-type-pill">{meta.label}</span>
+          {!post.isDemo ? (
+            <details className="post-options">
+              <summary className="post-more-btn" aria-label="More post options">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>
+              </summary>
+              <div className="post-options-menu">
+                <button type="button" onClick={onOpenReply}>View replies</button>
+                <button type="button" onClick={() => void copyPostLink()}>Copy post link</button>
+              </div>
+            </details>
+          ) : null}
         </div>
       </div>
 
@@ -825,26 +924,32 @@ function LooplyPostCard(props: {
         {post.title ? <h3 className="post-title">{post.title}</h3> : null}
         {post.body ? <p className="post-text">{post.body}</p> : null}
         {post.media && post.media.length ? <LooplyCarousel media={post.media} /> : null}
-        <LooplyInteractive post={post} myVoteOptionId={myVoteOptionId} onVote={onVote} onRate={onRate} onChallenge={onChallenge} onHunt={onHunt} onPath={onPath} />
+        <LooplyInteractive post={post} myVoteOptionId={myVoteOptionId} onVote={onVote} onRate={onRate} onChallenge={onChallenge} onHunt={onHunt} onPath={onPath} disabled={post.isDemo} />
       </div>
 
       <div className="post-footer">
         <div className="footer-left">
-          <button className={`engage-btn${helpfulMine ? " liked" : ""}`} onClick={onHelpful}>
+          <button className={`engage-btn${helpfulMine ? " liked" : ""}`} onClick={onHelpful} disabled={post.isDemo} aria-label={`Helpful, ${helpfulCount}`} aria-pressed={helpfulMine}>
             <svg className="heart-icon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
             <span className="engage-count">{helpfulCount}</span>
-            <span className="engage-label">Helpful</span>
+            <span className="sr-only">Helpful</span>
           </button>
-          <button className="engage-btn" onClick={onOpenReply}>
+          <button className="engage-btn" onClick={onOpenReply} disabled={post.isDemo} aria-label={`Replies, ${replyCount}`}>
             <MessageCircle size={17} />
             <span className="engage-count">{replyCount}</span>
-            <span className="engage-label">Replies</span>
+            <span className="sr-only">Replies</span>
           </button>
         </div>
         <div className="footer-right">
-          <button className="icon-action-btn" aria-label="Bookmark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg></button>
+          <button type="button" className="icon-action-btn" aria-label="Share post" onClick={() => void copyPostLink()} disabled={post.isDemo}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" /><polyline points="16 6 12 2 8 6" /><line x1="12" y1="2" x2="12" y2="15" /></svg>
+          </button>
+          <button type="button" className="icon-action-btn" aria-label="Bookmark" disabled={post.isDemo}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" /></svg>
+          </button>
         </div>
       </div>
+      {shareStatus ? <span className="sr-only" role="status">{shareStatus}</span> : null}
     </article>
   );
 }
@@ -876,13 +981,14 @@ function LooplyCarousel({ media }: { media: Media[] }) {
 function LooplyInteractive(props: {
   post: Post;
   myVoteOptionId: string;
+  disabled?: boolean;
   onVote: (optionId: string) => void;
   onRate: (value: number) => void;
   onChallenge: (mode: "join" | "leave" | "checkin") => void;
   onHunt: (x: number, y: number) => void;
   onPath: (endNode: number) => void;
 }) {
-  const { post, myVoteOptionId, onVote, onRate, onChallenge, onHunt, onPath } = props;
+  const { post, myVoteOptionId, onVote, onRate, onChallenge, onHunt, onPath, disabled = false } = props;
   const [slider, setSlider] = useState(Number(post.my?.rating ?? post.my?.value ?? 50));
   const [pathNode, setPathNode] = useState("start");
   const [pathTip, setPathTip] = useState<string | null>(null);
@@ -896,7 +1002,7 @@ function LooplyInteractive(props: {
             const count = Number(o.count ?? 0);
             const selected = Boolean(o.mine) || (myVoteOptionId && (o.id === myVoteOptionId || o.label === myVoteOptionId));
             return (
-              <button key={o.id ?? o.label} type="button" className={`choice-pill${selected ? " selected" : ""}`} onClick={() => o.id && onVote(o.id)}>
+              <button key={o.id ?? o.label} type="button" className={`choice-pill${selected ? " selected" : ""}`} onClick={() => o.id && onVote(o.id)} disabled={disabled}>
                 <div className="choice-bar-fill" style={{ width: `${pct(count, total)}%` }} />
                 <div className="choice-text-wrap"><span className="choice-main-label">{o.label}</span>{o.subLabel ? <span className="choice-sub-label"> {o.subLabel}</span> : null}</div>
                 <span className="choice-pct">{pct(count, total)}%</span>
@@ -915,8 +1021,8 @@ function LooplyInteractive(props: {
     return (
       <div className="widget-box">
         <div className="slider-header"><span>{lo}</span><span className="slider-val-badge">{slider}%</span><span>{hi}</span></div>
-        <input type="range" className="kiki-range" min={0} max={100} value={slider} onChange={(e) => setSlider(Number(e.target.value))} />
-        <button type="button" className="pill-btn-primary full-width" onClick={() => onRate(slider)}>Submit rating</button>
+        <input type="range" className="kiki-range" min={0} max={100} value={slider} onChange={(e) => setSlider(Number(e.target.value))} disabled={disabled} />
+        <button type="button" className="pill-btn-primary full-width" onClick={() => onRate(slider)} disabled={disabled}>Submit rating</button>
         {avg ? <div className="feedback-callout show" style={{ marginTop: 9 }}>Community average: {Math.round(avg)}%</div> : null}
       </div>
     );
@@ -930,8 +1036,8 @@ function LooplyInteractive(props: {
     return (
       <div className="widget-box">
         <div className="stance-row">
-          <button type="button" className="stance-btn" onClick={() => onVote((post.options ?? []).find((o) => /agree/i.test(o.label))?.id || (post.options ?? [])[0]?.id || "")}>Agree</button>
-          <button type="button" className="stance-btn" onClick={() => onVote((post.options ?? []).find((o) => /disagree/i.test(o.label))?.id || (post.options ?? [])[1]?.id || "")}>Disagree</button>
+          <button type="button" className="stance-btn" onClick={() => onVote((post.options ?? []).find((o) => /agree/i.test(o.label))?.id || (post.options ?? [])[0]?.id || "")} disabled={disabled}>Agree</button>
+          <button type="button" className="stance-btn" onClick={() => onVote((post.options ?? []).find((o) => /disagree/i.test(o.label))?.id || (post.options ?? [])[1]?.id || "")} disabled={disabled}>Disagree</button>
         </div>
         <div className="community-desc">Share your view in replies.</div>
       </div>
@@ -950,8 +1056,8 @@ function LooplyInteractive(props: {
         <div className="challenge-stats">Participants: {Number(post.results?.challenge?.participants ?? post.results?.participants ?? 0)} · Streak: {streak} · Check-ins: {daysDone}/{days}</div>
         <div className="segments-row">{Array.from({ length: days }).map((_, i) => <div key={i} className={`segment-bar${i < daysDone ? " filled" : ""}`} />)}</div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {!enrolled ? <button type="button" className="pill-btn-primary" onClick={() => onChallenge("join")}>Join challenge</button> : <button type="button" className="close-pill-btn" onClick={() => onChallenge("leave")}>Leave</button>}
-          {enrolled ? <button type="button" className="pill-btn-primary" onClick={() => onChallenge("checkin")} disabled={checked}>{checked ? "Checked in today" : "Check in today"}</button> : null}
+          {!enrolled ? <button type="button" className="pill-btn-primary" onClick={() => onChallenge("join")} disabled={disabled}>Join challenge</button> : <button type="button" className="close-pill-btn" onClick={() => onChallenge("leave")} disabled={disabled}>Leave</button>}
+          {enrolled ? <button type="button" className="pill-btn-primary" onClick={() => onChallenge("checkin")} disabled={disabled || checked}>{checked ? "Checked in today" : "Check in today"}</button> : null}
         </div>
       </div>
     );
@@ -968,6 +1074,7 @@ function LooplyInteractive(props: {
         {post.media?.[0]?.url ? (
           <div className="single-photo-frame hunt-canvas" style={{ marginTop: 10 }}>
             <img src={post.media[0].url} alt="Hunt image" onClick={(e) => {
+              if (disabled) return;
               const rect = (e.currentTarget as HTMLImageElement).getBoundingClientRect();
               const x = ((e.clientX - rect.left) / rect.width) * 100;
               const y = ((e.clientY - rect.top) / rect.height) * 100;
@@ -993,15 +1100,16 @@ function LooplyInteractive(props: {
           <div className="choice-stack" style={{ marginTop: 8 }}>
             {(current.ch ?? current.choices ?? []).map((choice: any, i: number) => (
               <button key={i} type="button" className="choice-pill" onClick={() => {
+                if (disabled) return;
                 const to = choice.to; setPathNode(to); setPathTip(choice.tip || null);
                 const target = nodeMap.get(to);
                 if (target?.end) { const idx = nodes.findIndex((n: any) => n.id === to); onPath(idx >= 0 ? idx : 0); }
-              }}>
+              }} disabled={disabled}>
                 <div className="choice-text-wrap"><span className="choice-main-label">{choice.t || choice.text}</span></div>
               </button>
             ))}
           </div>
-        ) : <button type="button" className="pill-btn-primary full-width" onClick={() => { setPathNode("start"); setPathTip(null); }}>Start over</button>}
+        ) : <button type="button" className="pill-btn-primary full-width" onClick={() => { setPathNode("start"); setPathTip(null); }} disabled={disabled}>Start over</button>}
       </div>
     );
   }
